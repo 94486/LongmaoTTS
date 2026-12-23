@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <array name="avatar_bg">
+        <item>@color/avatar0_bg</item>
+        <item>@color/avatar1_bg</item>
+        <item>@color/avatar2_bg</item>
+        <item>@color/avatar3_bg</item>
+        <item>@color/avatar4_bg</item>
+        <item>@color/avatar5_bg</item>
+        <item>@color/avatar6_bg</item>
+        <item>@color/avatar7_bg</item>
+    </array>
+    <array name="avatar_fg">
+        <item>@color/avatar0_fg</item>
+        <item>@color/avatar1_fg</item>
+        <item>@color/avatar2_fg</item>
+        <item>@color/avatar3_fg</item>
+        <item>@color/avatar4_fg</item>
+        <item>@color/avatar5_fg</item>
+        <item>@color/avatar6_fg</item>
+        <item>@color/avatar7_fg</item>
+    </array>
+</resources>

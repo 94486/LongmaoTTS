@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 主题图标：耳朵 + 实心脸部挖空声波 -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M35,45 C28.5,38 28,25 35,22.5 C41.5,20 46.5,28 47.5,40 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M73,45 C79.5,38 80,25 73,22.5 C66.5,20 61.5,28 60.5,40 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M48,36 H60 C70.5,36 79,44.5 79,55 V63 C79,73.5 70.5,82 60,82 H48 C37.5,82 29,73.5 29,63 V55 C29,44.5 37.5,36 48,36 Z M40.25,58 A2.5,2.5 0 1,1 45.25,58 L45.25,62 A2.5,2.5 0 1,1 40.25,62 Z M47.75,52.5 A2.5,2.5 0 1,1 52.75,52.5 L52.75,67.5 A2.5,2.5 0 1,1 47.75,67.5 Z M55.25,48 A2.5,2.5 0 1,1 60.25,48 L60.25,72 A2.5,2.5 0 1,1 55.25,72 Z M62.75,53.5 A2.5,2.5 0 1,1 67.75,53.5 L67.75,66.5 A2.5,2.5 0 1,1 62.75,66.5 Z" />
+</vector>

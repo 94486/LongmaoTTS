@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#7ED3BA</color>
+    <color name="brand_primary_dark">#5DB79D</color>
+    <color name="brand_primary_container">#1B4437</color>
+    <color name="brand_on_primary_container">#C6F2E2</color>
+    <color name="brand_secondary">#E7B172</color>
+    <color name="brand_secondary_container">#4A3312</color>
+    <color name="brand_on_secondary_container">#FFE2BF</color>
+    <color name="on_brand_primary">#062E24</color>
+    <color name="on_brand_secondary">#3A2200</color>
+
+    <color name="bg">#0F1513</color>
+    <color name="surface">#171E1B</color>
+    <color name="surface_variant">#232C28</color>
+    <color name="surface_soft">#1D2622</color>
+    <color name="input_bg">#121917</color>
+    <color name="text_primary">#E8EFEA</color>
+    <color name="text_secondary">#A5B2AB</color>
+    <color name="text_tertiary">#78857E</color>
+    <color name="outline">#2F3B36</color>
+
+    <color name="good">#7FD5A6</color>
+    <color name="good_bg">#14311F</color>
+    <color name="warn">#EBB86A</color>
+    <color name="warn_bg">#36270F</color>
+    <color name="danger">#F2938B</color>
+    <color name="danger_bg">#3A1B18</color>
+
+    <color name="header_grad_start">#173A2F</color>
+    <color name="header_grad_end">#0F1513</color>
+
+    <color name="avatar0_bg">#1B4437</color>
+    <color name="avatar0_fg">#C6F2E2</color>
+    <color name="avatar1_bg">#4A3312</color>
+    <color name="avatar1_fg">#FFE2BF</color>
+    <color name="avatar2_bg">#22365A</color>
+    <color name="avatar2_fg">#D5E3FF</color>
+    <color name="avatar3_bg">#4B2438</color>
+    <color name="avatar3_fg">#FBD3E5</color>
+    <color name="avatar4_bg">#332C5E</color>
+    <color name="avatar4_fg">#DFD9FF</color>
+    <color name="avatar5_bg">#1F4228</color>
+    <color name="avatar5_fg">#CDEFD5</color>
+    <color name="avatar6_bg">#4A2420</color>
+    <color name="avatar6_fg">#FFD6D0</color>
+    <color name="avatar7_bg">#18404B</color>
+    <color name="avatar7_fg">#CDEFF7</color>
+</resources>

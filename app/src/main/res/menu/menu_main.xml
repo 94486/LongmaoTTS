@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_studio"
+        android:icon="@drawable/ic_studio"
+        android:title="合成" />
+    <item
+        android:id="@+id/nav_voices"
+        android:icon="@drawable/ic_voice"
+        android:title="音色" />
+    <item
+        android:id="@+id/nav_pack"
+        android:icon="@drawable/ic_pack"
+        android:title="离线包" />
+</menu>

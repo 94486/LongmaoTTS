@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 龙猫耳朵：暖杏色，略向两侧张开 -->
+    <path
+        android:fillColor="#FFD3A6"
+        android:pathData="M35,45 C28.5,38 28,25 35,22.5 C41.5,20 46.5,28 47.5,40 Z" />
+    <path
+        android:fillColor="#FFD3A6"
+        android:pathData="M73,45 C79.5,38 80,25 73,22.5 C66.5,20 61.5,28 60.5,40 Z" />
+    <!-- 内耳 -->
+    <path
+        android:fillColor="#F2B27C"
+        android:pathData="M35.5,40 C32.2,35.5 32,29 35.8,27.3 C39.3,25.8 41.8,30.5 42.6,37.5 Z" />
+    <path
+        android:fillColor="#F2B27C"
+        android:pathData="M72.5,40 C75.8,35.5 76,29 72.2,27.3 C68.7,25.8 66.2,30.5 65.4,37.5 Z" />
+    <!-- 奶油色圆润脸/声音气泡 -->
+    <path
+        android:fillColor="#FFF9EE"
+        android:pathData="M48,36 H60 C70.5,36 79,44.5 79,55 V63 C79,73.5 70.5,82 60,82 H48 C37.5,82 29,73.5 29,63 V55 C29,44.5 37.5,36 48,36 Z" />
+    <!-- 声波：4 根圆头竖条 -->
+    <path
+        android:pathData="M42.75,55.5 L42.75,64.5"
+        android:strokeColor="#1F6B58"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:pathData="M50.25,50 L50.25,70"
+        android:strokeColor="#1F6B58"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:pathData="M57.75,45.5 L57.75,74.5"
+        android:strokeColor="#1F6B58"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+    <path
+        android:pathData="M65.25,51 L65.25,69"
+        android:strokeColor="#1F6B58"
+        android:strokeLineCap="round"
+        android:strokeWidth="5" />
+</vector>
