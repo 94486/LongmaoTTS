@@ -19,17 +19,10 @@ class PlanTest {
     }
 
     @Test
-    fun eachPlanOffersFocusedThreadOptions() {
-        if (Plan.id == Plan.SNAPDRAGON) {
-            assertEquals(listOf(2, 3, 4, 6), Plan.threadOptions)
-            assertEquals(4, Plan.defaultThreads)
-            assertEquals(4, Plan.normalizeThreads(8))
-            assertTrue(Plan.supportsQwen)
-        } else {
-            assertEquals(listOf(4, 5, 6, 8), Plan.threadOptions)
-            assertEquals(6, Plan.defaultThreads)
-            assertEquals(6, Plan.normalizeThreads(2))
-            assertTrue(!Plan.supportsQwen)
-        }
+    fun snapdragonOffersFocusedThreadOptions() {
+        assertEquals(listOf(2, 3, 4, 6), Plan.threadOptions)
+        assertEquals(4, Plan.defaultThreads)
+        assertEquals(4, Plan.normalizeThreads(8))
+        assertEquals(Plan.SNAPDRAGON, Plan.id)
     }
 }

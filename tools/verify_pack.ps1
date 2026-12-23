@@ -4,7 +4,7 @@
   独立校验龙猫TTS离线包：清单格式、文件数量、逐文件 size + SHA-256、路径规则、必需文件。
 .DESCRIPTION
   模拟 App 端 PackManager 导入校验逻辑，用于在装机前确认 dist 下的离线包可用。
-  默认校验骁龙统一包（pack-v3，含 Qwen3）与天玑专用包（pack-v4，仅 ZipVoice）；也可用 -PackPath 单独校验任意包。
+  默认校验骁龙统一包（pack-v5，含 Qwen3）；也可用 -PackPath 单独校验任意包。
 .EXAMPLE
   pwsh tools\verify_pack.ps1
   pwsh tools\verify_pack.ps1 -PackPath dist\longmao-tts-snapdragon-pack-v2.zip -Plan snapdragon
@@ -99,7 +99,7 @@ function Test-OnePack([string]$ZipFull, [string]$ExpectPlan) {
         if ($m.format -ne 1) { $fail.Add("format=$($m.format)") }
         if ($m.packId -ne "longmao-tts-offline") { $fail.Add("packId=$($m.packId)") }
         if ($ExpectPlan -and $m.plan -ne $ExpectPlan) { $fail.Add("plan=$($m.plan) 期望 $ExpectPlan") }
-        if ($m.plan -notin @("snapdragon", "dimensity")) { $fail.Add("plan 非法：$($m.plan)") }
+        if ($m.plan -ne "snapdragon") { $fail.Add("plan 非法（仅支持骁龙方案）：$($m.plan)") }
         if ([int]$m.version -le 0) { $fail.Add("version 非法") }
 
         $packType = if ($m.PSObject.Properties.Name -contains "packType" -and $m.packType) { "$($m.packType)" } else { "zipvoice" }
@@ -110,21 +110,17 @@ function Test-OnePack([string]$ZipFull, [string]$ExpectPlan) {
         if ($packType -eq "full") {
             if ("zipvoice" -notin $engines) { $fail.Add("engines 缺少 zipvoice") }
             if ("qwen3" -notin $engines) { $fail.Add("engines 缺少 qwen3") }
-            if ($m.plan -eq "dimensity") { $fail.Add("天玑方案不应使用 full 统一包（Qwen3 已移除）") }
-            $requiredNow = @($zipRequired) + @($qwenRequired) + @($licenses)
-            if ($m.plan -eq "snapdragon") { $requiredNow += $accelRequired }
+            $requiredNow = @($zipRequired) + @($qwenRequired) + @($accelRequired) + @($licenses)
             $maxUnpacked = 2048L * 1024 * 1024
             $maxZip = 2048L * 1024 * 1024
         } elseif ($packType -eq "zipvoice") {
             if ("zipvoice" -notin $engines) { $fail.Add("engines 缺少 zipvoice") }
-            if ($m.plan -eq "dimensity" -and "qwen3" -in $engines) { $fail.Add("天玑专用包不应包含 qwen3 引擎") }
             $requiredNow = @($zipRequired) + @("NOTICE.txt")
             $maxUnpacked = 1536L * 1024 * 1024
             $maxZip = 1200L * 1024 * 1024
         } elseif ($packType -eq "qwen3") {
             if ("qwen3" -notin $engines) { $fail.Add("engines 缺少 qwen3") }
-            $requiredNow = @($qwenRequired) + @($licenses)
-            if ($m.plan -eq "snapdragon") { $requiredNow += $accelRequired }
+            $requiredNow = @($qwenRequired) + @($accelRequired) + @($licenses)
             $maxUnpacked = 2048L * 1024 * 1024
             $maxZip = 2048L * 1024 * 1024
         } else {
@@ -151,25 +147,14 @@ function Test-OnePack([string]$ZipFull, [string]$ExpectPlan) {
             if (-not $manifestPaths.Contains($req)) { $fail.Add("清单缺少必需文件：$req") }
         }
         if ($packType -in @("full", "qwen3")) {
-            if ($m.plan -eq "dimensity") { $fail.Add("天玑方案不应包含 Qwen3 运行库") }
-        }
-        if ($m.plan -eq "dimensity") {
-            $qwenLeak = @(@($m.files) | Where-Object {
-                $_.path -like "models/qwen3/*" -or $_.path -like "runtime/*" -or $_.path -like "licenses/*"
-            })
-            if ($qwenLeak.Count -gt 0) { $fail.Add("天玑专用包混入 Qwen3/运行时文件：$($qwenLeak[0].path)") }
-        }
-        if ($packType -in @("full", "qwen3")) {
             foreach ($bad in @(
                 "bridge.json", "tasks.jar", "assets/checkpoint-layout.json", "assets/checkpoint-metadata.bin",
                 "libqwen3_checkpoint.so", "libqwen3_cpu_features.so"
             )) {
                 if ($manifestPaths.Contains($bad)) { $fail.Add("清单包含不应打包的文件：$bad") }
             }
-            $needAccel = ($m.plan -eq "snapdragon")
             $hasAccel = @(@($m.files) | Where-Object { $_.path -like "runtime/accelerated/*" }).Count -gt 0
-            if ($needAccel -and -not $hasAccel) { $fail.Add("骁龙方案缺少 accelerated 运行库") }
-            if (-not $needAccel -and $hasAccel) { $fail.Add("天玑方案不应包含 accelerated 运行库") }
+            if (-not $hasAccel) { $fail.Add("缺少 accelerated 运行库") }
         }
         if ($total -gt $maxUnpacked) { $fail.Add("解压体积超过上限 $([math]::Round($maxUnpacked / 1MB)) MB") }
         foreach ($e in $zip.Entries) {
@@ -206,8 +191,7 @@ if ($PackPath) {
     $ok = Test-OnePack (Resolve-Path -LiteralPath $PackPath).Path $Plan
 } else {
     $packs = @(
-        @{ plan = "snapdragon"; name = "longmao-tts-snapdragon-pack-v3.zip" },
-        @{ plan = "dimensity"; name = "longmao-tts-dimensity-pack-v4.zip" }
+        @{ plan = "snapdragon"; name = "longmao-tts-snapdragon-pack-v5.zip" }
     )
     foreach ($p in $packs) {
         $z = Join-Path $DistDir $p.name

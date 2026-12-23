@@ -5,6 +5,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.longmao.tts.core.AudioMath
 import java.nio.ByteOrder
@@ -151,7 +152,14 @@ object AudioDecoder {
                 }
                 outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     val of = codec.outputFormat
-                    outChannels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT, srcChannels).coerceAtLeast(1)
+                    // 两参 getInteger(String, int) 需 API 29；旧系统用单参并先判断字段存在
+                    outChannels = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        of.getInteger(MediaFormat.KEY_CHANNEL_COUNT, srcChannels)
+                    } else if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    } else {
+                        srcChannels
+                    }.coerceAtLeast(1)
                 }
                 outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
             }

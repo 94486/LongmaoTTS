@@ -3,6 +3,13 @@
 
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Android 11+ 包可见性：本应用查询系统里已注册的 TTS 引擎（设置页状态检查） -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".App"
         android:allowBackup="false"
@@ -11,6 +18,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.LongmaoTTS">
+
+        <!-- Android 12+（targetSdk 31+）访问 vendor 提供的 FastRPC 库需显式声明，
+             否则 ggml-hexagon 的 dlopen("libcdsprpc.so") 会报 library not found，HTP 探测永远失败。 -->
+        <uses-native-library
+            android:name="libcdsprpc.so"
+            android:required="false" />
 
         <activity
             android:name=".ui.MainActivity"
@@ -29,6 +42,7 @@
             android:permission="android.permission.BIND_TTS_SERVICE">
             <intent-filter>
                 <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
 

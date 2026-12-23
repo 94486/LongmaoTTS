@@ -13,16 +13,19 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.longmao.tts.R
 import com.longmao.tts.audio.AudioPlayer
+import com.longmao.tts.audio.TempAudio
 import com.longmao.tts.audio.VoiceRecorder
 import com.longmao.tts.core.AudioAnalyzer
 import com.longmao.tts.core.AudioMath
 import com.longmao.tts.databinding.SheetRecordBinding
 import com.longmao.tts.voice.VoiceCompat
 import com.longmao.tts.voice.VoiceLibrary
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 录音面板：照着文本朗读 → 试听 → 使用 / 重录；试听满意后自动带入参考原文，试听不通过可直接重录。 */
 class RecordSheet : BottomSheetDialogFragment() {
@@ -31,7 +34,7 @@ class RecordSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private val recorder = VoiceRecorder()
-    private val player = AudioPlayer()
+    private val player by lazy { AudioPlayer(requireContext().applicationContext) }
     private var samples: FloatArray? = null
     private var state = State.IDLE
     private var ticker: Job? = null
@@ -179,16 +182,31 @@ class RecordSheet : BottomSheetDialogFragment() {
         }
         val prompt = binding.etRecScript.text?.toString()?.trim().orEmpty()
             .ifEmpty { VoiceLibrary.recordScript(scriptIndex) }
+        val ctx = context?.applicationContext ?: return
+        val key = resultKey
+        if (_binding?.btnRecUse?.isEnabled != true) return
+        _binding?.btnRecUse?.isEnabled = false
         player.release()
         recorder.cancel()
-        val b = Bundle().apply {
-            putFloatArray(SheetKeys.KEY_SAMPLES, s)
-            putInt(SheetKeys.KEY_SAMPLE_RATE, VoiceRecorder.SAMPLE_RATE)
-            putString(SheetKeys.KEY_ORIG_NAME, "录音")
-            putString(SheetKeys.KEY_PROMPT_TEXT, prompt)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val path = withContext(Dispatchers.IO) {
+                runCatching { TempAudio.write(ctx, s, VoiceRecorder.SAMPLE_RATE).absolutePath }
+            }
+            if (!isAdded) return@launch
+            _binding?.btnRecUse?.isEnabled = true
+            path.onSuccess { p ->
+                val b = Bundle().apply {
+                    putString(SheetKeys.KEY_AUDIO_PATH, p)
+                    putInt(SheetKeys.KEY_SAMPLE_RATE, VoiceRecorder.SAMPLE_RATE)
+                    putString(SheetKeys.KEY_ORIG_NAME, "录音")
+                    putString(SheetKeys.KEY_PROMPT_TEXT, prompt)
+                }
+                setFragmentResult(key, b)
+                dismissAllowingStateLoss()
+            }.onFailure {
+                Ui.toast(view, "保存录音失败：${it.message ?: it.javaClass.simpleName}")
+            }
         }
-        setFragmentResult(resultKey, b)
-        dismissAllowingStateLoss()
     }
 
     private fun togglePreview() {

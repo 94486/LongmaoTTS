@@ -45,13 +45,12 @@ class VoiceAdapter(private val callbacks: Callbacks) : RecyclerView.Adapter<Voic
         fun bind(v: VoiceProfile) {
             val ctx = b.root.context
             val pm = (ctx.applicationContext as? com.longmao.tts.App)?.graph?.packManager
-            val supportsQwen = com.longmao.tts.core.Plan.supportsQwen
             val zipInstalled = pm?.hasZipVoice() == true
-            val qwenInstalled = supportsQwen && pm?.hasQwen() == true
+            val qwenInstalled = pm?.hasQwen() == true
             // 还没导入离线包时按通用规则展示；已导入则按包内实际包含的引擎展示
             val hasAnyPack = zipInstalled || qwenInstalled
             val showZip = if (hasAnyPack) zipInstalled else true
-            val showQwen = supportsQwen && (if (hasAnyPack) qwenInstalled else true)
+            val showQwen = if (hasAnyPack) qwenInstalled else true
             Ui.bindAvatar(b.itemAvatar, v.name)
             b.itemName.text = v.name
             b.itemMeta.text = v.metaLine
@@ -67,7 +66,7 @@ class VoiceAdapter(private val callbacks: Callbacks) : RecyclerView.Adapter<Voic
             Ui.visible(b.itemActive, isActive)
             val promptBlank = v.promptText.isBlank()
             b.itemPrompt.text = if (promptBlank) {
-                if (supportsQwen) "未填写参考原文 · 极速档需要，点此补充" else "未填写参考原文 · 点此补充"
+                "未填写参考原文 · 极速档需要，点此补充"
             } else {
                 "“" + v.promptText.replace("\n", " ") + "”"
             }

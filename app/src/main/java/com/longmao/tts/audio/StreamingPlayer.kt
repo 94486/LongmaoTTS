@@ -119,6 +119,7 @@ class StreamingPlayer(context: Context) : AutoCloseable {
     /**
      * 追加分片（必须先调用 [start] 开始会话；未开始或已停止/失败时忽略）。
      * gapBeforeMs 会在本片前插入对应时长的静音（仅当队列非空时生效，避免开头出现静音）。
+     * samples 所有权移交播放器：调用方之后不应修改该数组，这样长文本流式播放无需再拷贝一份 PCM。
      */
     fun append(samples: FloatArray, gapBeforeMs: Int = 0) {
         if (samples.isEmpty() && gapBeforeMs <= 0) return
@@ -132,9 +133,8 @@ class StreamingPlayer(context: Context) : AutoCloseable {
                 }
             }
             if (samples.isNotEmpty()) {
-                val copy = samples.copyOf()
-                queue.addLast(copy)
-                totalFrames += copy.size
+                queue.addLast(samples)
+                totalFrames += samples.size
             }
             lock.notifyAll()
             notifyProgress()
@@ -195,19 +195,11 @@ class StreamingPlayer(context: Context) : AutoCloseable {
             totalFrames = 0
             framesWritten = 0
             lastPositionMs = 0
-            val t = track
+            // 不在调用线程直接 pause/release AudioTrack：工作线程会在 generation 变化后自行收尾并 release，
+            // 避免与正在阻塞写入的 AudioTrack.write 并发操作导致偶发异常。
             track = null
             worker = null
             lock.notifyAll()
-            try {
-                t?.pause()
-                t?.flush()
-            } catch (_: Throwable) {
-            }
-            try {
-                t?.release()
-            } catch (_: Throwable) {
-            }
             notifyState()
             notifyProgress()
         }
@@ -236,16 +228,10 @@ class StreamingPlayer(context: Context) : AutoCloseable {
         totalFrames = 0
         framesWritten = 0
         lastPositionMs = 0
-        val t = track
+        // 同上：旧工作线程会在发现 generation 变化后自行 release 自己的 AudioTrack
         track = null
         worker = null
         lock.notifyAll()
-        try {
-            t?.pause()
-            t?.flush()
-            t?.release()
-        } catch (_: Throwable) {
-        }
     }
 
     private fun runWorker(gen: Int, rate: Int) {
@@ -496,6 +482,7 @@ class StreamingPlayer(context: Context) : AutoCloseable {
         main.post { listener?.onStreamProgress(p, d) }
     }
 
+    @Synchronized
     private fun requestFocus() {
         if (!isActive) return
         val am = audioManager ?: return
@@ -512,6 +499,7 @@ class StreamingPlayer(context: Context) : AutoCloseable {
         }
     }
 
+    @Synchronized
     private fun abandonFocus() {
         if (!focusHeld) return
         focusHeld = false

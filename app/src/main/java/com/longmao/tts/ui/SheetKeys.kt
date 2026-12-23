@@ -8,7 +8,7 @@ object SheetKeys {
     const val REQ_VOICE_EDIT_REQUEST = "voice_edit_request"
     const val REQ_QWEN_OPTIONS_DONE = "qwen_options_done"
 
-    const val KEY_SAMPLES = "samples"
+    const val KEY_AUDIO_PATH = "audio_path"
     const val KEY_QWEN_SUMMARY = "qwen_summary"
     const val KEY_SAMPLE_RATE = "sample_rate"
     const val KEY_ORIG_NAME = "orig_name"

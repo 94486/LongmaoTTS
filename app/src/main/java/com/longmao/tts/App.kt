@@ -35,7 +35,14 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
-        graph.packManager.discardIfPlanChanged()
+        // 先同步恢复被中断的模型目录切换（重命名，极快），再把可能很慢的旧目录清理放到后台线程
+        graph.packManager.recoverInterruptedSwap()
+        Thread({
+            try {
+                graph.packManager.discardIfPlanChanged()
+            } catch (_: Throwable) {
+            }
+        }, "LongmaoPackCleanup").start()
         val pack = graph.packManager.installed()
         if (pack != null && pack.hasZipVoice) {
             graph.voiceStore.provisionDemoIfNeeded(

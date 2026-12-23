@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.LongmaoTTS" parent="Theme.Material3.Light.NoActionBar">
+    <style name="Theme.LongmaoTTS.Base" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/brand_primary</item>
         <item name="colorOnPrimary">@color/on_brand_primary</item>
         <item name="colorPrimaryContainer">@color/brand_primary_container</item>
@@ -22,10 +22,12 @@
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/surface</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
         <item name="bottomSheetDialogTheme">@style/Longmao.BottomSheet</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
+
+    <!-- windowLightNavigationBar 需 API 27，放在 values-v27 中覆盖 -->
+    <style name="Theme.LongmaoTTS" parent="Theme.LongmaoTTS.Base" />
 
     <style name="Longmao.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Longmao.BottomSheetStyle</item>

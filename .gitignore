@@ -21,3 +21,4 @@ secrets.properties
 *.pfx
 .DS_Store
 Thumbs.db
+.workbuddy/

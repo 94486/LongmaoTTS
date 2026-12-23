@@ -35,6 +35,7 @@ import com.longmao.tts.voice.VoiceProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 /** 音色编辑面板：试听 / 换音频 / 重录、参考原文、标签、质量评估与各引擎适配状态。 */
 class VoiceEditSheet : BottomSheetDialogFragment() {
@@ -45,6 +46,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
     private val graph get() = (requireActivity().application as App).graph
 
     private var existing: VoiceProfile? = null
+    private var pendingAudioPath: String? = null
     private var pendingSamples: FloatArray? = null
     private var pendingRate: Int = 24000
     private var pendingOrigName: String? = null
@@ -52,7 +54,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
     private var origSamples: FloatArray? = null
     private var origRate: Int = 24000
 
-    private val player = AudioPlayer()
+    private val player by lazy { AudioPlayer(requireContext().applicationContext) }
     private var previewLoaded = false
 
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -91,12 +93,10 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         val args = requireArguments()
         existing = args.getString(KEY_ID)?.let { graph.voiceStore.get(it) }
         if (existing == null) {
-            pendingSamples = args.getFloatArray(KEY_SAMPLES)
+            pendingAudioPath = args.getString(KEY_AUDIO_PATH)
             pendingRate = args.getInt(KEY_SAMPLE_RATE, 24000)
             pendingOrigName = args.getString(KEY_ORIG_NAME)
             pendingPromptText = args.getString(KEY_PROMPT_TEXT)
-        } else {
-            loadExistingAudio(existing!!)
         }
 
         player.listener = object : AudioPlayer.Listener {
@@ -116,10 +116,9 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         binding.editTitle.text = if (existing != null) "编辑音色" else "新建音色"
         Ui.visible(binding.btnEditDelete, existing != null && !existing!!.builtIn)
         Ui.visible(binding.compatCard, true)
-        val supportsQwen = com.longmao.tts.core.Plan.supportsQwen
-        binding.tilText.hint = if (supportsQwen) "参考原文（ZipVoice 必填，Qwen3 选填）" else "参考原文（必填）"
-        binding.tvCompatTitle.text = if (supportsQwen) "各引擎适配" else "ZipVoice 适配"
-        Ui.visible(binding.tvCompatQwen, supportsQwen)
+        binding.tilText.hint = "参考原文（ZipVoice 必填，Qwen3 选填）"
+        binding.tvCompatTitle.text = "各引擎适配"
+        Ui.visible(binding.tvCompatQwen, true)
 
         // 预填字段
         if (existing != null) {
@@ -160,23 +159,58 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         binding.btnEditDelete.setOnClickListener { confirmDelete() }
 
         childFragmentManager.setFragmentResultListener(SheetKeys.REQ_EDIT_RECORD_AUDIO, viewLifecycleOwner) { _, b ->
-            val samples = b.getFloatArray(SheetKeys.KEY_SAMPLES) ?: return@setFragmentResultListener
+            val path = b.getString(SheetKeys.KEY_AUDIO_PATH) ?: return@setFragmentResultListener
             val prompt = b.getString(SheetKeys.KEY_PROMPT_TEXT).orEmpty()
-            applyNewAudio(samples, b.getInt(SheetKeys.KEY_SAMPLE_RATE, 24000), "录音", prompt, replacePrompt = prompt.isNotBlank())
+            viewLifecycleOwner.lifecycleScope.launch {
+                val pcm = withContext(Dispatchers.IO) { runCatching { WavIo.read(File(path)) }.getOrNull() }
+                if (!isAdded || _binding == null) return@launch
+                if (pcm != null) {
+                    applyNewAudio(pcm.samples, pcm.sampleRate, "录音", prompt, replacePrompt = prompt.isNotBlank())
+                } else {
+                    Ui.toast(view, "读取录音失败，请重录")
+                }
+            }
         }
 
         renderAudio()
         updateCompat()
+        if (currentAudio() == null && (existing != null || pendingAudioPath != null)) {
+            binding.tvAudioInfo.text = "正在加载音频…"
+        }
+        loadAudioAsync()
     }
 
-    private fun loadExistingAudio(v: VoiceProfile) {
-        val f = graph.voiceStore.audioFile(v)
-        if (!f.isFile) return
-        try {
-            val pcm = WavIo.read(f)
-            origSamples = pcm.samples
-            origRate = pcm.sampleRate
-        } catch (_: Exception) {
+    private fun loadAudioAsync() {
+        val ctx = context?.applicationContext ?: return
+        val profile = existing
+        if (profile != null) {
+            val f = graph.voiceStore.audioFile(profile)
+            if (!f.isFile) return
+            viewLifecycleOwner.lifecycleScope.launch {
+                val pcm = withContext(Dispatchers.IO) { runCatching { WavIo.read(f) }.getOrNull() }
+                if (!isAdded || _binding == null) return@launch
+                if (pcm != null) {
+                    origSamples = pcm.samples
+                    origRate = pcm.sampleRate
+                    renderAudio()
+                    updateCompat()
+                }
+            }
+        } else {
+            val path = pendingAudioPath ?: return
+            val file = File(path)
+            viewLifecycleOwner.lifecycleScope.launch {
+                val pcm = withContext(Dispatchers.IO) { runCatching { WavIo.read(file) }.getOrNull() }
+                if (!isAdded || _binding == null || pendingAudioPath != path) return@launch
+                if (pcm != null) {
+                    pendingSamples = pcm.samples
+                    pendingRate = pcm.sampleRate
+                    renderAudio()
+                    updateCompat()
+                } else {
+                    Ui.toast(view, "读取临时音频失败，请重新导入或录制")
+                }
+            }
         }
     }
 
@@ -267,22 +301,15 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         val zipOk = zip.status == EngineStatus.Status.READY
         b.tvCompatZip.text = "ZipVoice-Distill：${if (zipOk) "✓" else "✗"} ${zip.detail}"
         b.tvCompatZip.setTextColor(ContextCompat.getColor(ctx, if (zipOk) R.color.good else R.color.warn))
-        val supportsQwen = com.longmao.tts.core.Plan.supportsQwen
-        if (supportsQwen) {
-            b.tvCompatQwen.text = "Qwen3-TTS-0.6B：${if (statuses[1].status == EngineStatus.Status.READY) "✓" else "✗"} ${statuses[1].detail}"
-            b.tvCompatQwen.setTextColor(
-                ContextCompat.getColor(ctx, if (statuses[1].status == EngineStatus.Status.READY) R.color.good else R.color.warn)
-            )
-        }
+        b.tvCompatQwen.text = "Qwen3-TTS-0.6B：${if (statuses[1].status == EngineStatus.Status.READY) "✓" else "✗"} ${statuses[1].detail}"
+        b.tvCompatQwen.setTextColor(
+            ContextCompat.getColor(ctx, if (statuses[1].status == EngineStatus.Status.READY) R.color.good else R.color.warn)
+        )
 
         val issues = AudioAnalyzer.checkPromptText(text, dur)
         when {
             text.isBlank() -> {
-                b.tvTextTip.text = if (supportsQwen) {
-                    "ZipVoice 必须填写与这段音频逐字对应的原文；Qwen3 可留空（只取音色特征），填写后克隆更贴近原声。"
-                } else {
-                    "ZipVoice 需要填写与这段音频逐字对应的原文，不能为空。"
-                }
+                b.tvTextTip.text = "ZipVoice 必须填写与这段音频逐字对应的原文；Qwen3 可留空（只取音色特征），填写后克隆更贴近原声。"
                 b.tvTextTip.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary))
             }
             issues.isNotEmpty() -> {
@@ -320,6 +347,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
     ) {
         val b = _binding ?: return
         player.stop()
+        pendingAudioPath = null
         pendingSamples = samples
         pendingRate = rate
         pendingOrigName = origName
@@ -421,14 +449,15 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         if (savedUsable && (wasNew || !activeUsable || graph.prefs.activeVoiceId == null)) {
             graph.prefs.activeVoiceId = saved.id
         }
+        // 临时录音/导入文件已落库，删除缓存副本
+        pendingAudioPath?.let { path ->
+            runCatching { File(path).delete() }
+        }
+        pendingAudioPath = null
 
         setFragmentResult(SheetKeys.REQ_VOICE_EDIT_DONE, Bundle())
         if (prompt.isBlank()) {
-            if (com.longmao.tts.core.Plan.supportsQwen) {
-                Ui.toast(view, "已保存「$name」；高质量档可直接用，极速档需补原文")
-            } else {
-                Ui.toast(view, "已保存「$name」；补全原文后即可用于极速档合成")
-            }
+            Ui.toast(view, "已保存「$name」；高质量档可直接用，极速档需补原文")
         } else {
             Ui.toast(view, "已保存「$name」")
         }
@@ -472,7 +501,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
     companion object {
         private const val KEY_ID = "id"
         private const val KEY_MODE_NEW = "mode_new"
-        private const val KEY_SAMPLES = "samples"
+        private const val KEY_AUDIO_PATH = "audio_path"
         private const val KEY_SAMPLE_RATE = "sample_rate"
         private const val KEY_ORIG_NAME = "orig_name"
         private const val KEY_PROMPT_TEXT = "prompt_text"
@@ -481,10 +510,10 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
             arguments = Bundle().apply { putString(KEY_ID, id) }
         }
 
-        fun newAudio(samples: FloatArray, sampleRate: Int, origName: String, promptText: String = ""): VoiceEditSheet = VoiceEditSheet().apply {
+        fun newAudio(audioPath: String, sampleRate: Int, origName: String, promptText: String = ""): VoiceEditSheet = VoiceEditSheet().apply {
             arguments = Bundle().apply {
                 putBoolean(KEY_MODE_NEW, true)
-                putFloatArray(KEY_SAMPLES, samples)
+                putString(KEY_AUDIO_PATH, audioPath)
                 putInt(KEY_SAMPLE_RATE, sampleRate)
                 putString(KEY_ORIG_NAME, origName)
                 if (promptText.isNotBlank()) putString(KEY_PROMPT_TEXT, promptText)

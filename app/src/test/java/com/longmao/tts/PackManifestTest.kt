@@ -37,7 +37,6 @@ class PackManifestTest {
 
     /** 新版统一包：一个 zip 同时含极速档与高质量档。 */
     private fun fullJson(
-        plan: String = "snapdragon",
         withAccel: Boolean = true,
         withZip: Boolean = true,
         withQwen: Boolean = true,
@@ -48,7 +47,7 @@ class PackManifestTest {
         if (withZip) paths.addAll(PackManifestParser.REQUIRED_FILES)
         if (withQwen) {
             paths.addAll(PackManifestParser.REQUIRED_QWEN_FILES)
-            if (plan == "snapdragon" && withAccel) paths.add(PackManifestParser.QWEN_SNAPDRAGON_ACCEL)
+            if (withAccel) paths.add(PackManifestParser.QWEN_SNAPDRAGON_ACCEL)
             paths.add("runtime/accelerated/int8mm/libqwen3_jni.so")
             paths.add("licenses/ggml-LICENSE.txt")
         }
@@ -61,7 +60,7 @@ class PackManifestTest {
             .put("format", 1)
             .put("packId", "longmao-tts-offline")
             .put("packType", packType)
-            .put("plan", plan)
+            .put("plan", "snapdragon")
             .put("version", 2)
             .put("versionName", "2.0.0")
             .put("minAppVersionCode", 3)
@@ -70,6 +69,27 @@ class PackManifestTest {
             .put("defaultThreads", 4)
             .put("files", files)
             .toString()
+    }
+
+    @Test
+    fun qwenCodecUsesF32() {
+        assertEquals("qwen-tokenizer-12hz-F32.gguf", PackManifestParser.QWEN_CODEC_NAME)
+        val required = PackManifestParser.requiredFiles("full")
+        assertTrue(required.contains("models/qwen3/qwen-tokenizer-12hz-F32.gguf"))
+        assertFalse(required.contains("models/qwen3/qwen-tokenizer-12hz-Q4_K_M.gguf"))
+    }
+
+    @Test(expected = PackException::class)
+    fun q4KMCodecQwenPackRejected() {
+        val o = JSONObject(fullJson())
+        val files = o.getJSONArray("files")
+        for (i in 0 until files.length()) {
+            val f = files.getJSONObject(i)
+            if (f.getString("path") == "models/qwen3/${PackManifestParser.QWEN_CODEC_NAME}") {
+                f.put("path", "models/qwen3/qwen-tokenizer-12hz-Q4_K_M.gguf")
+            }
+        }
+        PackManifestParser.parse(o.toString())
     }
 
     @Test
@@ -88,7 +108,7 @@ class PackManifestTest {
 
     @Test
     fun roundTripJsonKeepsFields() {
-        val m = PackManifestParser.parse(validJson("dimensity"))
+        val m = PackManifestParser.parse(validJson())
         val again = PackManifestParser.parse(m.toJson())
         assertEquals(m.plan, again.plan)
         assertEquals(m.files, again.files)
@@ -110,7 +130,7 @@ class PackManifestTest {
 
     @Test(expected = PackException::class)
     fun unknownPlanRejected() {
-        PackManifestParser.parse(validJson("exynos"))
+        PackManifestParser.parse(validJson("other"))
     }
 
     @Test(expected = PackException::class)
@@ -166,41 +186,12 @@ class PackManifestTest {
 
     @Test
     fun parsesUnifiedPackForSnapdragon() {
-        val sd = PackManifestParser.parse(fullJson("snapdragon"))
+        val sd = PackManifestParser.parse(fullJson())
         assertEquals(PackManifestParser.PACK_TYPE_FULL, sd.packType)
         assertTrue(sd.hasZipVoice)
         assertTrue(sd.hasQwen)
         assertTrue(sd.isFull)
         assertTrue(sd.toJson().contains("\"packType\":\"full\""))
-    }
-
-    @Test
-    fun dimensityZipVoiceOnlyPackAccepted() {
-        val dm = PackManifestParser.parse(validJson("dimensity", packType = "zipvoice"))
-        assertEquals("dimensity", dm.plan)
-        assertEquals(PackManifestParser.PACK_TYPE_ZIPVOICE, dm.packType)
-        assertTrue(dm.hasZipVoice)
-        assertFalse(dm.hasQwen)
-        assertFalse(dm.isFull)
-    }
-
-    @Test(expected = PackException::class)
-    fun dimensityFullPackWithQwenRejected() {
-        // 天玑版 Qwen3 已移除：带 Qwen3 的旧统一包必须拒绝，引导导入专用 ZipVoice 包
-        PackManifestParser.parse(fullJson("dimensity", withAccel = false))
-    }
-
-    @Test(expected = PackException::class)
-    fun dimensityQwenOnlyPackRejected() {
-        PackManifestParser.parse(JSONObject(fullJson("dimensity", withZip = false, packType = "qwen3")).toString())
-    }
-
-    @Test(expected = PackException::class)
-    fun dimensityZipVoicePackWithQwenPayloadRejected() {
-        val o = JSONObject(validJson("dimensity", packType = "zipvoice"))
-        val files = o.getJSONArray("files")
-        files.put(JSONObject().put("path", "models/qwen3/qwen-talker-0.6b-base-Q4_K_M.gguf").put("size", 1).put("sha256", sha))
-        PackManifestParser.parse(o.toString())
     }
 
     @Test(expected = PackException::class)
@@ -227,7 +218,7 @@ class PackManifestTest {
 
     @Test(expected = PackException::class)
     fun fullSnapdragonWithoutAcceleratedRejected() {
-        PackManifestParser.parse(fullJson("snapdragon", withAccel = false))
+        PackManifestParser.parse(fullJson(withAccel = false))
     }
 
     @Test
@@ -262,7 +253,7 @@ class PackManifestTest {
         assertTrue(PackManifestParser.maxZipBytes(PackManifestParser.PACK_TYPE_FULL) >= 1_300L * 1024 * 1024)
         assertEquals(
             PackManifestParser.REQUIRED_FILES.size + PackManifestParser.REQUIRED_QWEN_FILES.size + 1,
-            PackManifestParser.requiredFiles(PackManifestParser.PACK_TYPE_FULL, "snapdragon").size
+            PackManifestParser.requiredFiles(PackManifestParser.PACK_TYPE_FULL).size
         )
     }
 }

@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.security.DigestOutputStream
 import java.security.MessageDigest
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipFile
 
 /**
@@ -45,25 +46,50 @@ class PackManager(private val context: Context) {
     private val oldDir = File(baseDir, ".old")
     private val cacheZip = File(context.cacheDir, "pack_import.zip")
 
-    /** 读取已安装离线包（只做轻量检查，完整哈希校验用 verifyInstalled）。 */
+    /** 串行化导入/校验/卸载/启动清理，避免旋转重建后的新页面与旧阻塞任务并发改同一批目录。 */
+    private val opLock = ReentrantLock()
+    private val cacheLock = Any()
+    @Volatile
+    private var installedCached = false
+    @Volatile
+    private var cachedInstalled: Installed? = null
+
+    val isBusy: Boolean get() = opLock.isLocked
+
+    /** 读取已安装离线包（结果缓存；导入/卸载/启动清理后失效）。完整哈希校验用 verifyInstalled。 */
     fun installed(): Installed? {
+        if (installedCached) return cachedInstalled
+        synchronized(cacheLock) {
+            if (installedCached) return cachedInstalled
+            val v = loadInstalled()
+            cachedInstalled = v
+            installedCached = true
+            return v
+        }
+    }
+
+    private fun invalidateInstalledCache() {
+        synchronized(cacheLock) {
+            installedCached = false
+            cachedInstalled = null
+        }
+    }
+
+    private fun loadInstalled(): Installed? {
         val rf = File(currentDir, "receipt.json")
         if (!rf.isFile || !currentDir.isDirectory) return null
         return try {
             val o = JSONObject(rf.readText())
             val m = PackManifestParser.parse(o.getJSONObject("manifest").toString())
             if (m.plan != Plan.id) return null
-            // 天玑版只跑 ZipVoice，带 Qwen3 的旧统一包视为不兼容，引导重新导入天玑专用包
-            if (!Plan.supportsQwen && m.hasQwen) return null
             if (m.hasZipVoice && !File(currentDir, "${PackManifestParser.ZIPVOICE_DIR}/decoder.int8.onnx").isFile) return null
             if (m.hasQwen) {
-                if (!Plan.supportsQwen) return null
                 val talker = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_TALKER_NAME}")
+                val codec = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_CODEC_NAME}")
                 val checkpoint = File(currentDir, "runtime/libqwen3_checkpoint.so")
-                if (!talker.isFile || !checkpoint.isFile) return null
+                if (!talker.isFile || !codec.isFile || !checkpoint.isFile) return null
             }
             if (!m.hasZipVoice && !m.hasQwen) return null
-            if (!m.hasZipVoice && !Plan.supportsQwen) return null
             Installed(
                 rootDir = currentDir,
                 manifest = m,
@@ -79,51 +105,89 @@ class PackManager(private val context: Context) {
     fun hasZipVoice(): Boolean = installed()?.hasZipVoice == true
     fun hasQwen(): Boolean = installed()?.hasQwen == true
 
+    /** 启动时同步恢复被中断的目录切换（仅同分区重命名，很快），确保随后读取 installed() 得到正确结果。 */
+    fun recoverInterruptedSwap() {
+        opLock.lock()
+        try {
+            recoverInterruptedSwapLocked()
+            invalidateInstalledCache()
+        } finally {
+            opLock.unlock()
+        }
+    }
+
     /** App 换方案（同一 applicationId 覆盖安装）后清理不匹配的模型；同时清掉旧版拆分目录遗留的 Qwen 包。 */
     fun discardIfPlanChanged() {
-        val rf = File(currentDir, "receipt.json")
-        if (rf.isFile) {
-            val m = try {
-                PackManifestParser.parse(JSONObject(rf.readText()).getJSONObject("manifest").toString())
-            } catch (e: Exception) {
-                null
-            }
-            if (m != null && (m.plan != Plan.id || (!Plan.supportsQwen && m.hasQwen))) {
-                deleteRecursively(currentDir)
-            }
-        }
-        // 旧版（0.2.x）把高质量档单独装在 models_qwen3；统一包时代不再使用，清理掉释放空间
+        opLock.lock()
         try {
-            val legacyQwen = File(context.filesDir, "models_qwen3")
-            if (legacyQwen.exists()) deleteRecursively(legacyQwen)
-            File(context.cacheDir, "qwen3_pack_import.zip").delete()
-        } catch (_: Exception) {
+            recoverInterruptedSwapLocked()
+            val rf = File(currentDir, "receipt.json")
+            if (rf.isFile) {
+                val m = try {
+                    PackManifestParser.parse(JSONObject(rf.readText()).getJSONObject("manifest").toString())
+                } catch (e: Exception) {
+                    null
+                }
+                if (m != null && m.plan != Plan.id) {
+                    deleteRecursively(currentDir)
+                }
+            }
+            // current 已存在时 .old 是上次切换后未删完的残留；staging 是未完成导入的临时目录
+            if (currentDir.exists()) deleteRecursively(oldDir)
+            deleteRecursively(stagingDir)
+            // 旧版（0.2.x）把高质量档单独装在 models_qwen3；统一包时代不再使用，清理掉释放空间
+            try {
+                val legacyQwen = File(context.filesDir, "models_qwen3")
+                if (legacyQwen.exists()) deleteRecursively(legacyQwen)
+                File(context.cacheDir, "qwen3_pack_import.zip").delete()
+            } catch (_: Exception) {
+            }
+            invalidateInstalledCache()
+        } finally {
+            opLock.unlock()
+        }
+    }
+
+    /** 仅在持有 opLock 时调用：若上次在 current→old 之后、staging→current 之前退出，把 .old 挪回 current。 */
+    private fun recoverInterruptedSwapLocked() {
+        if (!currentDir.exists() && oldDir.isDirectory) {
+            try {
+                oldDir.renameTo(currentDir)
+            } catch (_: Exception) {
+            }
         }
     }
 
     fun importFromUri(uri: Uri, onProgress: (ImportProgress) -> Unit): ImportOutcome {
-        return try {
-            doImport(uri, onProgress)
-        } catch (e: PackException) {
-            cleanupAfterFailure()
-            ImportOutcome.Failure(e.message ?: "导入失败")
-        } catch (e: IOException) {
-            cleanupAfterFailure()
-            ImportOutcome.Failure("读取或写入失败：${e.message ?: e.javaClass.simpleName}")
-        } catch (e: OutOfMemoryError) {
-            cleanupAfterFailure()
-            ImportOutcome.Failure("内存不足，无法处理这个离线包")
-        } catch (e: Exception) {
-            cleanupAfterFailure()
-            ImportOutcome.Failure("导入失败：${e.message ?: e.javaClass.simpleName}")
+        if (!opLock.tryLock()) return ImportOutcome.Failure("正在导入或校验离线包，请稍候再试")
+        try {
+            return try {
+                doImport(uri, onProgress)
+            } catch (e: PackException) {
+                cleanupAfterFailure()
+                ImportOutcome.Failure(e.message ?: "导入失败")
+            } catch (e: IOException) {
+                cleanupAfterFailure()
+                ImportOutcome.Failure("读取或写入失败：${e.message ?: e.javaClass.simpleName}")
+            } catch (e: OutOfMemoryError) {
+                cleanupAfterFailure()
+                ImportOutcome.Failure("内存不足，无法处理这个离线包")
+            } catch (e: Exception) {
+                cleanupAfterFailure()
+                ImportOutcome.Failure("导入失败：${e.message ?: e.javaClass.simpleName}")
+            }
+        } finally {
+            invalidateInstalledCache()
+            opLock.unlock()
         }
     }
 
     private fun doImport(uri: Uri, onProgress: (ImportProgress) -> Unit): ImportOutcome {
-        val maxZipHard = if (Plan.supportsQwen) PackManifestParser.MAX_ZIP_BYTES_FULL else PackManifestParser.MAX_ZIP_BYTES
+        val maxZipHard = PackManifestParser.MAX_ZIP_BYTES_FULL
         baseDir.mkdirs()
+        recoverInterruptedSwapLocked()
+        if (currentDir.exists()) deleteRecursively(oldDir)
         deleteRecursively(stagingDir)
-        deleteRecursively(oldDir)
         cacheZip.delete()
 
         // 1) 复制到临时 zip
@@ -182,14 +246,13 @@ class PackManager(private val context: Context) {
 
             if (manifest.plan != Plan.id) {
                 throw PackException(
-                    "这是「${Plan.labelOf(manifest.plan)}」的离线包，当前 App 是「${Plan.displayName}」。请安装对应的 App 版本，或导入本方案的离线包。"
+                    "这是「${Plan.labelOf(manifest.plan)}」的离线包，当前 App 仅支持「${Plan.displayName}」。请导入骁龙方案离线包。"
                 )
             }
             if (manifest.minAppVersionCode > BuildConfig.VERSION_CODE) {
                 throw PackException("这个离线包需要更新版本的 App（需要 versionCode ≥ ${manifest.minAppVersionCode}）")
             }
-            if (Plan.supportsQwen && !manifest.isFull) {
-                // 骁龙版兼容旧版单档包，但只是单引擎；天玑版的 ZipVoice 专用包就是标准形态
+            if (!manifest.isFull) {
                 onProgress(
                     ImportProgress(
                         0.14f, "检查离线包",
@@ -287,7 +350,7 @@ class PackManager(private val context: Context) {
         }
         deleteRecursively(oldDir)
         cacheZip.delete()
-
+        invalidateInstalledCache()
         val pack = installed() ?: throw PackException("导入完成但读取离线包信息失败")
         onProgress(ImportProgress(1f, "已就绪", "离线包导入完成"))
         return ImportOutcome.Success(pack)
@@ -295,36 +358,47 @@ class PackManager(private val context: Context) {
 
     /** 重新校验已安装离线包的全部文件，返回 null 表示完整。 */
     fun verifyInstalled(onProgress: ((Float, String) -> Unit)? = null): String? {
-        val pack = installed() ?: return "离线包尚未安装或已损坏"
-        val total = pack.manifest.totalBytes.coerceAtLeast(1L)
-        var done = 0L
-        for (f in pack.manifest.files) {
-            val file = File(pack.rootDir, f.path)
-            if (!file.isFile) return "缺少文件：${f.path}"
-            if (file.length() != f.size) return "文件大小异常：${f.path}"
-            val md = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { ins ->
-                val buf = ByteArray(256 * 1024)
-                while (true) {
-                    val n = ins.read(buf)
-                    if (n < 0) break
-                    md.update(buf, 0, n)
-                    done += n
-                    onProgress?.invoke((done.toFloat() / total).coerceIn(0f, 1f), "正在校验：${f.path}")
+        if (!opLock.tryLock()) return "正在导入或校验离线包，请稍候再试"
+        try {
+            val pack = installed() ?: return "离线包尚未安装或已损坏"
+            val total = pack.manifest.totalBytes.coerceAtLeast(1L)
+            var done = 0L
+            for (f in pack.manifest.files) {
+                val file = File(pack.rootDir, f.path)
+                if (!file.isFile) return "缺少文件：${f.path}"
+                if (file.length() != f.size) return "文件大小异常：${f.path}"
+                val md = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { ins ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        val n = ins.read(buf)
+                        if (n < 0) break
+                        md.update(buf, 0, n)
+                        done += n
+                        onProgress?.invoke((done.toFloat() / total).coerceIn(0f, 1f), "正在校验：${f.path}")
+                    }
                 }
+                val sha = md.digest().joinToString("") { "%02x".format(it) }
+                if (sha != f.sha256) return "校验失败：${f.path} 内容已变化"
             }
-            val sha = md.digest().joinToString("") { "%02x".format(it) }
-            if (sha != f.sha256) return "校验失败：${f.path} 内容已变化"
+            onProgress?.invoke(1f, "校验通过")
+            return null
+        } finally {
+            opLock.unlock()
         }
-        onProgress?.invoke(1f, "校验通过")
-        return null
     }
 
     fun uninstall() {
-        deleteRecursively(currentDir)
-        deleteRecursively(stagingDir)
-        deleteRecursively(oldDir)
-        cacheZip.delete()
+        opLock.lock()
+        try {
+            deleteRecursively(currentDir)
+            deleteRecursively(stagingDir)
+            deleteRecursively(oldDir)
+            cacheZip.delete()
+            invalidateInstalledCache()
+        } finally {
+            opLock.unlock()
+        }
     }
 
     private fun cleanupAfterFailure() {

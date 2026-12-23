@@ -106,6 +106,8 @@ class VoiceStore(private val context: Context) {
 
     fun delete(id: String) {
         if (!isSafeId(id)) return
+        // 内置示例音色不允许删除（菜单与编辑页都应隐藏入口，这里做最终兜底）
+        if (get(id)?.builtIn == true) return
         deleteRecursively(File(dir, id))
     }
 
@@ -133,7 +135,8 @@ class VoiceStore(private val context: Context) {
      * 每个离线包版本只在首次导入时铺一次，用户删除后不会强行恢复。
      */
     fun provisionDemoIfNeeded(packRoot: File, packVersion: Int, seededVersion: Int, onSeeded: () -> Unit) {
-        if (seededVersion == packVersion && get(DEMO_ID) != null) return
+        // 每个离线包版本只铺一次；即使示例音色之后丢失也不再复活（>= 兼容降级回旧包）
+        if (seededVersion >= packVersion) return
         val demoDir = File(packRoot, "voices/demo")
         val wav = File(demoDir, "ref.wav")
         val meta = File(demoDir, "voice.json")

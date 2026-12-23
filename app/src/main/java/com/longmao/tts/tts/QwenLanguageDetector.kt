@@ -1,9 +1,11 @@
 package com.longmao.tts.tts
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import android.view.textclassifier.TextClassificationManager
 import android.view.textclassifier.TextLanguage
+import androidx.annotation.RequiresApi
 
 /**
  * Qwen3 语种自动识别：优先使用系统 TextClassifier（本地语言识别），置信度 >= 0.9 才采用；
@@ -18,6 +20,13 @@ class QwenLanguageDetector(context: Context) {
     }
 
     fun detect(text: String): String? {
+        // TextClassifier.detectLanguage / TextLanguage 均为 API 29 新增；旧系统直接交给书写系统兜底
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return detectApi29(text)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun detectApi29(text: String): String? {
         val sample = text.trim().take(512)
         if (sample.isEmpty()) return null
         val classifier = classifier ?: return null

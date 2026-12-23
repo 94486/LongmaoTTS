@@ -74,7 +74,7 @@ object PackManifestParser {
     const val MAX_TOTAL_BYTES = 1536L * 1024 * 1024
     const val MAX_ZIP_BYTES = 1200L * 1024 * 1024
 
-    /** 统一包解压约 1.41 GB（骁龙）/ 1.36 GB（天玑）、zip 约 1.28 GB，上限 2 GB。 */
+    /** 统一包解压约 1.41 GB、zip 约 1.28 GB，上限 2 GB。 */
     const val MAX_TOTAL_BYTES_FULL = 2048L * 1024 * 1024
     const val MAX_ZIP_BYTES_FULL = 2048L * 1024 * 1024
 
@@ -82,7 +82,7 @@ object PackManifestParser {
     const val MAX_TOTAL_BYTES_QWEN3 = 2048L * 1024 * 1024
     const val MAX_ZIP_BYTES_QWEN3 = 2048L * 1024 * 1024
 
-    val PLANS = setOf("snapdragon", "dimensity")
+    val PLANS = setOf("snapdragon")
     val PACK_TYPES = setOf(PACK_TYPE_FULL, PACK_TYPE_ZIPVOICE, PACK_TYPE_QWEN3)
 
     val REQUIRED_FILES = listOf(
@@ -122,25 +122,11 @@ object PackManifestParser {
         else -> MAX_ZIP_BYTES
     }
 
-    private fun qwenRequired(plan: String): List<String> =
-        if (plan == "snapdragon") REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL else REQUIRED_QWEN_FILES
-
-    fun requiredFiles(packType: String, plan: String): List<String> = when (packType) {
-        PACK_TYPE_FULL -> REQUIRED_FILES + qwenRequired(plan)
-        PACK_TYPE_QWEN3 -> qwenRequired(plan)
+    fun requiredFiles(packType: String): List<String> = when (packType) {
+        PACK_TYPE_FULL -> REQUIRED_FILES + REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL
+        PACK_TYPE_QWEN3 -> REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL
         else -> REQUIRED_FILES
     }
-
-    /** 天玑包是纯 ZipVoice 包，必须带上 espeak-ng-data 等全部极速档文件，且不允许混入 Qwen3 文件。 */
-    const val QWEN3_DIR_PREFIX = QWEN3_DIR + "/"
-    const val QWEN_RUNTIME_PREFIX = "runtime/"
-
-    fun containsQwenPayload(paths: Collection<String>): Boolean =
-        paths.any {
-            it.startsWith(QWEN3_DIR_PREFIX) || it.startsWith(QWEN_RUNTIME_PREFIX) ||
-                it.startsWith("licenses/Qwen3") || it.startsWith("licenses/qwentts") ||
-                it.startsWith("licenses/ggml") || it.startsWith("licenses/VoiceBox")
-        }
 
     private val SHA_RE = Regex("^[0-9a-f]{64}$")
 
@@ -165,7 +151,7 @@ object PackManifestParser {
         val packType = o.optString("packType", PACK_TYPE_ZIPVOICE)
         if (packType !in PACK_TYPES) throw PackException("离线包类型无效（packType=$packType）")
         val plan = o.optString("plan")
-        if (plan !in PLANS) throw PackException("离线包方案标识无效（plan=$plan）")
+        if (plan !in PLANS) throw PackException("离线包方案标识无效（仅支持骁龙方案，plan=$plan）")
         val version = o.optInt("version", -1)
         if (version <= 0) throw PackException("离线包版本号无效")
         val enginesArr = o.optJSONArray("engines") ?: throw PackException("离线包清单缺少 engines")
@@ -173,18 +159,13 @@ object PackManifestParser {
         for (i in 0 until enginesArr.length()) engines.add(enginesArr.optString(i))
         when (packType) {
             PACK_TYPE_FULL -> {
-                if (plan == "dimensity") throw PackException("天玑方案只使用 ZipVoice 极速档，请导入天玑专用离线包（不含 Qwen3）")
                 if (ENGINE_ZIPVOICE !in engines) throw PackException("离线包缺少极速合成引擎（zipvoice）")
                 if (ENGINE_QWEN3 !in engines) throw PackException("离线包缺少高质量合成引擎（qwen3）")
             }
             PACK_TYPE_ZIPVOICE -> {
                 if (ENGINE_ZIPVOICE !in engines) throw PackException("离线包缺少极速合成引擎（zipvoice）")
-                if (plan == "dimensity" && ENGINE_QWEN3 in engines) {
-                    throw PackException("天玑方案只使用 ZipVoice 极速档，请导入天玑专用离线包（不含 Qwen3）")
-                }
             }
             PACK_TYPE_QWEN3 -> {
-                if (plan == "dimensity") throw PackException("天玑方案不支持 Qwen3，请改用天玑专用 ZipVoice 离线包")
                 if (ENGINE_QWEN3 !in engines) throw PackException("离线包缺少高质量合成引擎（qwen3）")
             }
         }
@@ -205,12 +186,9 @@ object PackManifestParser {
             files.add(PackFile(path, size, sha))
         }
         if (files.isEmpty()) throw PackException("离线包清单没有列出任何文件")
-        if (plan == "dimensity" && containsQwenPayload(files.map { it.path })) {
-            throw PackException("天玑离线包不应包含 Qwen3 模型或运行时文件，请导入天玑专用 ZipVoice 离线包")
-        }
         val total = files.sumOf { it.size }
         if (total > maxTotalBytes(packType)) throw PackException("离线包解压后体积超出上限")
-        val missing = requiredFiles(packType, plan).filter { req -> files.none { it.path == req } }
+        val missing = requiredFiles(packType).filter { req -> files.none { it.path == req } }
         if (missing.isNotEmpty()) throw PackException("离线包不完整，缺少：${missing.first()}")
         return PackManifest(
             format = format,

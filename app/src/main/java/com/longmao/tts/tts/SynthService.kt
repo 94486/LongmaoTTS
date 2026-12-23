@@ -173,12 +173,19 @@ class SynthService(
         stream: Boolean = false,
         onAudio: ((SynthAudioPacket) -> Unit)? = null,
         onFirstAudio: ((Long) -> Unit)? = null
-    ): SynthOutput = withContext(Dispatchers.Default) {
-        synthMutex.withLock {
-            if (engineId == VoiceCompat.ENGINE_QWEN3) {
-                doQwenSynthesize(text, voice, onUpdate, stream, onAudio, onFirstAudio)
-            } else {
-                doZipVoiceSynthesize(text, voice, speed, onUpdate, stream, onAudio, onFirstAudio)
+    ): SynthOutput {
+        // 单次文本上限：避免超长文本的整段 PCM 与拼接收尾两份缓冲同时驻留导致内存峰值过高
+        val chars = text.trim().length
+        if (chars > MAX_TEXT_CHARS) {
+            throw SynthException("文本过长（$chars 字），单次最多 $MAX_TEXT_CHARS 字，请分段合成。")
+        }
+        return withContext(Dispatchers.Default) {
+            synthMutex.withLock {
+                if (engineId == VoiceCompat.ENGINE_QWEN3) {
+                    doQwenSynthesize(text, voice, onUpdate, stream, onAudio, onFirstAudio)
+                } else {
+                    doZipVoiceSynthesize(text, voice, speed, onUpdate, stream, onAudio, onFirstAudio)
+                }
             }
         }
     }
@@ -420,6 +427,9 @@ class SynthService(
          * 超长单句再回退逗号切分。96 字在 24 kHz 下输出约 20–25 秒，远低于 max_new_tokens=2048 上限。
          */
         const val QWEN_MAX_CHARS = 96
+
+        /** 单次合成文本上限（约 8 分钟音频，PCM 约 46 MB/份）。 */
+        const val MAX_TEXT_CHARS = 2000
         const val PERF_TAG = "LongmaoPerf"
     }
 }

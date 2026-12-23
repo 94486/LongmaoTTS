@@ -1,13 +1,32 @@
 package com.longmao.tts.audio
 
+import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
 
 /** 轻量 PCM float 播放器：支持播放/暂停/拖动/进度回调，不复用 MediaPlayer。 */
-class AudioPlayer {
+class AudioPlayer(context: Context) {
+    private val appContext = context.applicationContext
+    private val audioManager by lazy { appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    private val attrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+    private var focusRequest: AudioFocusRequest? = null
+    private var focusHeld = false
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pause()
+        }
+    }
+
     interface Listener {
         fun onPlayerStateChanged(playing: Boolean) {}
         fun onPlayerProgress(positionMs: Int, durationMs: Int) {}
@@ -63,9 +82,11 @@ class AudioPlayer {
             notifyProgress()
             notifyState()
         }
+        abandonFocus()
     }
 
     fun play() {
+        var needFocus = false
         synchronized(lock) {
             if (samples.isEmpty()) return
             if (playing) {
@@ -76,18 +97,21 @@ class AudioPlayer {
                     } catch (_: Throwable) {
                     }
                     notifyState()
+                    needFocus = true
                 }
-                return
+            } else {
+                if (startFrame >= samples.size) {
+                    startFrame = 0
+                    currentFrame = 0
+                }
+                playing = true
+                paused = false
+                startWorkerLocked()
+                notifyState()
+                needFocus = true
             }
-            if (startFrame >= samples.size) {
-                startFrame = 0
-                currentFrame = 0
-            }
-            playing = true
-            paused = false
-            startWorkerLocked()
-            notifyState()
         }
+        if (needFocus) requestFocus()
     }
 
     fun pause() {
@@ -107,6 +131,7 @@ class AudioPlayer {
     }
 
     fun seekTo(ms: Int) {
+        var releaseFocus = false
         synchronized(lock) {
             val s = samples
             val r = sampleRate
@@ -123,15 +148,18 @@ class AudioPlayer {
             } else {
                 playing = false
                 paused = false
+                releaseFocus = true
             }
             notifyProgress()
             notifyState()
         }
+        if (releaseFocus) abandonFocus()
     }
 
     fun stop() {
+        var changed = false
         synchronized(lock) {
-            val changed = playing || currentFrame != 0
+            changed = playing || currentFrame != 0
             stopWorkerLocked()
             startFrame = 0
             currentFrame = 0
@@ -142,6 +170,7 @@ class AudioPlayer {
                 notifyState()
             }
         }
+        abandonFocus()
     }
 
     fun release() {
@@ -154,6 +183,7 @@ class AudioPlayer {
             currentFrame = 0
             listener = null
         }
+        abandonFocus()
     }
 
     private fun startWorkerLocked() {
@@ -169,19 +199,10 @@ class AudioPlayer {
     }
 
     private fun stopWorkerLocked() {
+        // 只递增 generation 并解除引用；工作线程发现 generation 变化后退出，并在自己的 finally 中 release AudioTrack
         generation++
-        val t = track
         track = null
         worker = null
-        try {
-            t?.pause()
-            t?.flush()
-        } catch (_: Throwable) {
-        }
-        try {
-            t?.release()
-        } catch (_: Throwable) {
-        }
     }
 
     private fun runWorker(gen: Int, data: FloatArray, rate: Int, from: Int) {
@@ -193,12 +214,7 @@ class AudioPlayer {
         val bufBytes = maxOf(if (minBuf > 0) minBuf * 2 else rate / 5 * 4, rate / 10 * 4)
         val at = try {
             AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
+                .setAudioAttributes(attrs)
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setSampleRate(rate)
@@ -252,6 +268,7 @@ class AudioPlayer {
                 startFrame = 0
                 playing = false
                 paused = false
+                abandonFocus()
                 notifyProgress()
                 notifyState()
                 main.post { listener?.onPlayerCompleted() }
@@ -278,6 +295,32 @@ class AudioPlayer {
             playing = false
             paused = false
             notifyState()
+        }
+    }
+
+    @Synchronized
+    private fun requestFocus() {
+        val am = audioManager ?: return
+        try {
+            if (focusRequest == null) {
+                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build()
+            }
+            focusHeld = am.requestAudioFocus(focusRequest!!) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        } catch (_: Throwable) {
+            focusHeld = false
+        }
+    }
+
+    @Synchronized
+    private fun abandonFocus() {
+        if (!focusHeld) return
+        focusHeld = false
+        try {
+            audioManager?.abandonAudioFocusRequest(focusRequest!!)
+        } catch (_: Throwable) {
         }
     }
 

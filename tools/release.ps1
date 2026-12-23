@@ -1,14 +1,13 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-  龙猫TTS 一键发布脚本：跑单测 → 编译双方案 APK → 打包两个统一离线包 → 独立校验 → 汇总 SHA256SUMS.txt。
+  龙猫TTS 一键发布脚本：跑单测 → 编译骁龙 APK → 打包骁龙统一离线包 → 独立校验 → 汇总 SHA256SUMS.txt。
 
 .DESCRIPTION
   版本号从 app\build.gradle 的 appVersionName / appVersionCode 读取。
   产物输出到 dist\：
-    longmao-tts-<flavor>-<version>-debug.apk                                         ×2
-    longmao-tts-snapdragon-pack-v3.zip                                               （骁龙统一包：ZipVoice + Qwen3）
-    longmao-tts-dimensity-pack-v4.zip                                                （天玑专用包：仅 ZipVoice）
+    longmao-tts-snapdragon-<version>-debug.apk
+    longmao-tts-snapdragon-pack-v5.zip  （骁龙统一包：ZipVoice + Qwen3）
     SHA256SUMS.txt
 
 .EXAMPLE
@@ -45,16 +44,16 @@ foreach ($var in @("JAVA_HOME", "ANDROID_HOME")) {
 
 $tasks = @()
 if (-not $SkipTests) {
-    $tasks += ":app:testSnapdragonDebugUnitTest", ":app:testDimensityDebugUnitTest"
+    $tasks += ":app:testSnapdragonDebugUnitTest"
 }
-$tasks += ":app:assembleSnapdragonDebug", ":app:assembleDimensityDebug"
+$tasks += ":app:assembleSnapdragonDebug"
 
 Write-Host "== Gradle：$($tasks -join ' ')"
 & (Join-Path $root "gradlew.bat") --no-daemon @tasks --console=plain
 if ($LASTEXITCODE -ne 0) { throw "Gradle 构建失败（exit $LASTEXITCODE）" }
 
 if (-not $SkipPacks) {
-    Write-Host "== 打包离线包（骁龙统一包 双引擎 / 天玑专用包 仅 ZipVoice）"
+    Write-Host "== 打包骁龙统一离线包"
     & pwsh -NoProfile -File (Join-Path $root "tools\build_pack.ps1")
     if ($LASTEXITCODE -ne 0) { throw "build_pack.ps1 失败" }
     Write-Host "== 独立校验统一离线包"
@@ -65,25 +64,18 @@ if (-not $SkipPacks) {
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 # 清理旧版本 APK 与不在白名单内的旧离线包
 Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*-debug.apk" | Remove-Item -Force
-$keepPacks = @("longmao-tts-snapdragon-pack-v3.zip", "longmao-tts-dimensity-pack-v4.zip")
+$keepPacks = @("longmao-tts-snapdragon-pack-v5.zip")
 Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*.zip" | Where-Object { $_.Name -notin $keepPacks } | Remove-Item -Force
 
-$apks = @(
-    @{ flavor = "snapdragon"; src = "app\build\outputs\apk\snapdragon\debug\app-snapdragon-debug.apk" },
-    @{ flavor = "dimensity"; src = "app\build\outputs\apk\dimensity\debug\app-dimensity-debug.apk" }
-)
-foreach ($a in $apks) {
-    $src = Join-Path $root $a.src
-    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "缺少 APK：$src" }
-    $dst = Join-Path $dist "longmao-tts-$($a.flavor)-$version-debug.apk"
-    Copy-Item -LiteralPath $src -Destination $dst -Force
-    Write-Host "APK：$(Split-Path -Leaf $dst)  $([math]::Round((Get-Item -LiteralPath $dst).Length / 1MB, 2)) MB"
-}
+$src = Join-Path $root "app\build\outputs\apk\snapdragon\debug\app-snapdragon-debug.apk"
+if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "缺少 APK：$src" }
+$dst = Join-Path $dist "longmao-tts-snapdragon-$version-debug.apk"
+Copy-Item -LiteralPath $src -Destination $dst -Force
+Write-Host "APK：$(Split-Path -Leaf $dst)  $([math]::Round((Get-Item -LiteralPath $dst).Length / 1MB, 2)) MB"
 
-# 汇总 SHA256SUMS.txt：两个 APK + dist 下所有离线包 zip
+# 汇总 SHA256SUMS.txt：APK + dist 下所有离线包 zip
 $files = [System.Collections.Generic.List[string]]::new()
 $files.Add("longmao-tts-snapdragon-$version-debug.apk")
-$files.Add("longmao-tts-dimensity-$version-debug.apk")
 Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*.zip" | ForEach-Object { $files.Add($_.Name) }
 $lines = foreach ($f in ($files | Sort-Object)) {
     $h = (Get-FileHash -LiteralPath (Join-Path $dist $f) -Algorithm SHA256).Hash.ToLowerInvariant()

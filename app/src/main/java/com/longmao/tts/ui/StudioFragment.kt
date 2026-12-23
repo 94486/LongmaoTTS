@@ -48,7 +48,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private val graph get() = (requireActivity().application as App).graph
     private val main = Handler(Looper.getMainLooper())
-    private val player = AudioPlayer()
+    private val player by lazy { AudioPlayer(requireContext().applicationContext) }
     private var streamPlayer: StreamingPlayer? = null
 
     private var synthJob: Job? = null
@@ -72,7 +72,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     private var acceptStreamPackets = false
     @Volatile
     private var streamDisabled = false
-    private var streamCompleted = true
     private var streamPaused = false
     private var streamPlaying = false
     private var streamPositionMs = 0
@@ -111,11 +110,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding.planChip.text = Plan.displayName
-        binding.noPackHint.text = if (Plan.supportsQwen) {
-            "离线包：${Plan.packFileName}\n一个 zip 同时包含极速档与高质量档，导入一次即可"
-        } else {
-            "离线包：${Plan.packFileName}\n天玑专用包只含 ZipVoice 极速档，导入一次即可"
-        }
+        binding.noPackHint.text = "离线包：${Plan.packFileName}\n一个 zip 同时包含极速档与高质量档，导入一次即可"
 
         player.listener = this
         streamPlayer?.listener = this
@@ -147,7 +142,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         }
 
         selectedEngine = graph.prefs.synthEngine.let {
-            if (Plan.supportsQwen && it == VoiceCompat.ENGINE_QWEN3) VoiceCompat.ENGINE_QWEN3 else VoiceCompat.ENGINE_ZIPVOICE
+            if (it == VoiceCompat.ENGINE_QWEN3) VoiceCompat.ENGINE_QWEN3 else VoiceCompat.ENGINE_ZIPVOICE
         }
         binding.chipEngine.setOnCheckedStateChangeListener { _, ids ->
             if (updatingEngine) return@setOnCheckedStateChangeListener
@@ -248,27 +243,8 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         }
 
         refresh()
-        val restoringSynth = synthJob?.isActive == true
-        val restoringDrain = pendingOutput != null
-        if (restoringSynth || restoringDrain) {
-            // 旋转/重建后回到进行中的合成或等待播放收尾：恢复进度卡片与计时
-            applyEngineUi()
-            setSynthRunning(true)
-            binding.tvProgressTitle.text = progressTitle
-            binding.tvProgressDetail.text = progressDetailBase
-            if (restoringSynth) {
-                startProgressTicker()
-            } else {
-                binding.btnCancel.text = "停止播放"
-            }
-            if (streamHadAudio) {
-                Ui.visible(binding.rowStream, true)
-                updateStreamRowUi()
-                scrollToProgressCard()
-            }
-        } else {
-            lastOutput?.let { bindResult(binding, it, autoPlay = false, scrollToResult = false) }
-        }
+        // 合成与播放状态只在当前视图生命周期内有效；旋转/重建会取消进行中的任务（见 onDestroyView）
+        lastOutput?.let { bindResult(binding, it, autoPlay = false, scrollToResult = false) }
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
@@ -283,9 +259,8 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private fun refresh() {
         val b = _binding ?: return
-        val supportsQwen = Plan.supportsQwen
         val zipReady = graph.packManager.hasZipVoice()
-        val qwenReady = supportsQwen && graph.packManager.hasQwen()
+        val qwenReady = graph.packManager.hasQwen()
         val anyPack = zipReady || qwenReady
         Ui.visible(b.cardNoPack, !anyPack)
         Ui.visible(b.contentStudio, anyPack)
@@ -294,10 +269,9 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
             return
         }
         if (synthJob?.isActive != true && pendingOutput == null) {
-            // 当前引擎对应的引擎不在时，自动切到可用的那个；天玑方案固定 ZipVoice
-            val pref = if (supportsQwen) graph.prefs.synthEngine else VoiceCompat.ENGINE_ZIPVOICE
+            // 当前引擎对应的模型不在时，自动切到可用的那个
+            val pref = graph.prefs.synthEngine
             val corrected = when {
-                !supportsQwen -> VoiceCompat.ENGINE_ZIPVOICE
                 pref == VoiceCompat.ENGINE_QWEN3 && qwenReady -> VoiceCompat.ENGINE_QWEN3
                 pref != VoiceCompat.ENGINE_QWEN3 && zipReady -> VoiceCompat.ENGINE_ZIPVOICE
                 qwenReady -> VoiceCompat.ENGINE_QWEN3
@@ -313,23 +287,19 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private fun applyEngineUi() {
         val b = _binding ?: return
-        val supportsQwen = Plan.supportsQwen
-        if (!supportsQwen) selectedEngine = VoiceCompat.ENGINE_ZIPVOICE
         updatingEngine = true
         b.chipEngineZip.isChecked = selectedEngine == VoiceCompat.ENGINE_ZIPVOICE
-        b.chipEngineQwen.isChecked = supportsQwen && selectedEngine == VoiceCompat.ENGINE_QWEN3
+        b.chipEngineQwen.isChecked = selectedEngine == VoiceCompat.ENGINE_QWEN3
         updatingEngine = false
-        Ui.visible(b.rowEngine, supportsQwen)
-        val qwen = supportsQwen && selectedEngine == VoiceCompat.ENGINE_QWEN3
+        Ui.visible(b.rowEngine, true)
+        val qwen = selectedEngine == VoiceCompat.ENGINE_QWEN3
         Ui.visible(b.rowSpeed, !qwen)
         val zipReady = graph.packManager.hasZipVoice()
-        val qwenReady = supportsQwen && graph.packManager.hasQwen()
+        val qwenReady = graph.packManager.hasQwen()
         // 离线包缺少某个引擎时（如旧版单档包或未导入），对应引擎按钮置灰
         b.chipEngineZip.isEnabled = zipReady
         b.chipEngineQwen.isEnabled = qwenReady
         b.tvEngineNote.text = when {
-            !supportsQwen && zipReady -> "ZipVoice-Distill：CPU 推理，出声快，支持语速调节；需要参考原文。"
-            !supportsQwen && !zipReady -> "当前离线包不含 ZipVoice，去「离线包」页导入天玑专用包 ${Plan.packFileName}。"
             qwen && qwenReady -> "高质量档 · Qwen3-TTS-0.6B：更贴近原声，参考原文可选，自动识别语种；支持 seed 与采样参数；首次合成需加载约 1.3 GB 权重，不支持语速调节。"
             !qwen && zipReady -> "极速档 · ZipVoice-Distill：CPU 推理，出声快，支持语速调节；需要参考原文。"
             !qwen && !zipReady -> "当前离线包不含极速档，去「离线包」页导入完整离线包 ${Plan.packFileName}。"
@@ -340,7 +310,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private fun updateQwenOptionsUi() {
         val b = _binding ?: return
-        val qwen = Plan.supportsQwen && selectedEngine == VoiceCompat.ENGINE_QWEN3
+        val qwen = selectedEngine == VoiceCompat.ENGINE_QWEN3
         Ui.visible(b.rowQwenAdvanced, qwen)
         if (!qwen) return
         val opts = graph.prefs.qwenOptions
@@ -362,7 +332,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     private fun refreshVoiceCard() {
         val b = _binding ?: return
         val v = currentVoice()
-        val engine = if (Plan.supportsQwen) selectedEngine else VoiceCompat.ENGINE_ZIPVOICE
+        val engine = selectedEngine
         if (v == null) {
             Ui.bindAvatar(b.voiceAvatar, "＋")
             b.voiceName.text = "还没有音色"
@@ -380,7 +350,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private fun showVoicePicker() {
         if (graph.packManager.installed() == null) return
-        val engine = if (Plan.supportsQwen) selectedEngine else VoiceCompat.ENGINE_ZIPVOICE
+        val engine = selectedEngine
         VoicePickerSheet.newInstance(engine).show(childFragmentManager, "voice_picker")
     }
 
@@ -416,18 +386,18 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         progressTitle = when (u.stage) {
             "load" -> "加载模型"
             "prepare" -> "准备参考音频"
-            else -> if (Plan.supportsQwen && selectedEngine == VoiceCompat.ENGINE_QWEN3) "Qwen3 高质量合成" else "正在合成"
+            else -> if (selectedEngine == VoiceCompat.ENGINE_QWEN3) "Qwen3 高质量合成" else "正在合成"
         }
         progressDetailBase = u.detail
         b.tvProgressTitle.text = progressTitle
         b.tvProgressDetail.text = progressDetailBase
         // Qwen3 加载完成后尽早把加速状态显示出来
-        if (Plan.supportsQwen && selectedEngine == VoiceCompat.ENGINE_QWEN3) updateQwenOptionsUi()
+        if (selectedEngine == VoiceCompat.ENGINE_QWEN3) updateQwenOptionsUi()
     }
 
     private fun startProgressTicker() {
         progressTicker?.cancel()
-        progressTicker = lifecycleScope.launch {
+        progressTicker = viewLifecycleOwner.lifecycleScope.launch {
             while (true) {
                 val b = _binding
                 if (b != null) {
@@ -450,7 +420,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         acceptStreamPackets = false
         streamDisabled = false
         streamHadAudio = false
-        streamCompleted = true
         streamPaused = false
         streamPlaying = false
         streamPositionMs = 0
@@ -473,8 +442,8 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
             Ui.toast(view, "先输入要朗读的文字")
             return
         }
-        val eng = if (Plan.supportsQwen) selectedEngine else VoiceCompat.ENGINE_ZIPVOICE
-        if (eng == VoiceCompat.ENGINE_QWEN3 && !(Plan.supportsQwen && graph.packManager.hasQwen())) {
+        val eng = selectedEngine
+        if (eng == VoiceCompat.ENGINE_QWEN3 && !graph.packManager.hasQwen()) {
             showError("当前离线包不含高质量档 Qwen3-TTS-0.6B。去「离线包」页导入完整离线包 ${Plan.packFileName}。", ErrorAction.OPEN_PACK, "去导入离线包")
             return
         }
@@ -500,8 +469,8 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         b.tvProgressDetail.text = progressDetailBase
         setSynthRunning(true)
         startProgressTicker()
-        // 合成任务挂在 Fragment 的 lifecycleScope，旋转重建视图时不中断；结果通过 lastOutput 恢复
-        synthJob = lifecycleScope.launch {
+        // 任务挂在当前视图生命周期：旋转/视图销毁即取消并停止流式播放，重新进入合成页后需要重新开始
+        synthJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val out = graph.synth.synthesize(
                     text = text,
@@ -510,14 +479,14 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
                     engineId = eng,
                     onUpdate = { u ->
                         main.post {
-                            if (isAdded && synthJob?.isActive == true) renderProgress(u)
+                            if (isAdded && _binding != null && synthJob?.isActive == true) renderProgress(u)
                         }
                     },
                     stream = true,
                     onAudio = { pkt -> onStreamPacket(pkt) },
                     onFirstAudio = { ms -> onFirstAudio(ms) }
                 )
-                if (!isAdded) return@launch
+                if (!isAdded || _binding == null) return@launch
                 if (streamHadAudio) {
                     // 结果先暂存，等已缓冲的流式音频播完后再展示结果卡，避免进度卡与结果卡同时抢播放
                     pendingOutput = out
@@ -538,9 +507,9 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
                     renderResult(out, autoPlay = true, scrollToResult = true)
                 }
             } catch (e: CancellationException) {
-                // 取消由 cancelSynthOrPlayback 处理界面
+                // 取消由 cancelSynthOrPlayback / onDestroyView 处理界面
             } catch (e: SynthException) {
-                if (!isAdded) return@launch
+                if (!isAdded || _binding == null) return@launch
                 stopStreamSession()
                 setSynthRunning(false)
                 when {
@@ -553,7 +522,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
                     else -> showError(e.message ?: "合成失败", ErrorAction.NONE, "")
                 }
             } catch (e: Exception) {
-                if (!isAdded) return@launch
+                if (!isAdded || _binding == null) return@launch
                 stopStreamSession()
                 setSynthRunning(false)
                 showError("合成出错：${e.message ?: e.javaClass.simpleName}", ErrorAction.NONE, "")
@@ -567,7 +536,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         if (pkt.samples.isEmpty()) return
         if (!streamHadAudio) {
             streamHadAudio = true
-            streamCompleted = false
         }
         sp.append(pkt.samples, pkt.gapBeforeMs)
         main.post {
@@ -742,7 +710,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         acceptStreamPackets = false
         streamPaused = false
         streamPlaying = false
-        streamCompleted = true
         val out = pendingOutput ?: return
         pendingOutput = null
         lastOutput = out
@@ -758,7 +725,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         streamDisabled = true
         streamPaused = false
         streamPlaying = false
-        streamCompleted = true
         val pending = pendingOutput
         pendingOutput = null
         if (pending != null) {
@@ -776,7 +742,15 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     }
 
     override fun onDestroyView() {
-        // 只取消计时器和普通播放器；合成任务与流式播放器挂在 Fragment 上，旋转重建后可恢复
+        // 视图销毁（含旋转）会结束合成、流式播放与结果播放，避免旧任务/播放器持有已销毁视图；
+        // 重新创建视图后由用户重新发起合成。
+        synthJob?.cancel()
+        synthJob = null
+        streamPlayer?.let { sp ->
+            sp.stop()
+            sp.listener = null
+        }
+        resetStreamFlags()
         progressTicker?.cancel()
         progressTicker = null
         player.release()

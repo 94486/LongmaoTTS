@@ -99,9 +99,13 @@ object TextChunker {
     }
 
     /**
-     * 边生成边播时的分块：正文本来就会分成多块时，把第一块限制在 firstMaxChars 以内以缩短首音等待；
-     * 第一块剩余片段在 maxChars 内重新合并，不跨原块边界（段落不会被粘回同一块）。
-     * 单块短文本保持原样，避免为了流式增加额外分段与固定开销。
+     * 边生成边播时的分块：
+     * - 文本本来就会分成多块时，如果首块包含多个完整句子，只把第一句作为首块，其余句子在 maxChars 内重新合并
+     *   （不跨原块边界，段落不会被粘回同一块），以缩短首音等待；
+     * - 整段能放进一个 maxChars 块但包含多个完整句子、且长度超过 firstMaxChars 时，同样在第一句后断开
+     *   （例如默认示例 45 字两句），让短文本也能边生成边播；停顿按句末处理；
+     * - 不在句子内部（逗号或无标点硬切处）拆首块——ZipVoice 等克隆模型按块独立合成，句中硬切会破坏韵律和音质。
+     * 单句或首句超长时保持 splitDetailed(maxChars) 的分段。
      */
     fun splitStreaming(
         text: String,
@@ -116,15 +120,19 @@ object TextChunker {
         firstMaxChars: Int = FIRST_CHUNK_CHARS
     ): List<SpeechChunk> {
         val normal = splitDetailed(text, maxChars)
-        if (normal.size <= 1) return normal
+        if (normal.isEmpty()) return normal
         val limit = maxChars.coerceAtLeast(16)
         val firstLimit = firstMaxChars.coerceAtLeast(16)
         if (firstLimit >= limit) return normal
-        val firstParts = splitDetailed(normal.first().text, firstLimit)
-        if (firstParts.size <= 1) return normal
-        val out = ArrayList<SpeechChunk>(normal.size + firstParts.size)
-        out.add(SpeechChunk(firstParts.first().text, SpeechBoundary.NONE))
-        val rest = mergePieces(firstParts.drop(1).map { it.text }, limit)
+        val firstText = normal.first().text
+        if (normal.size == 1 && firstText.length <= firstLimit) return normal
+        val sentences = splitSentences(firstText).map { it.trim() }.filter { it.isNotEmpty() }
+        if (sentences.size <= 1) return normal
+        val first = sentences.first()
+        if (first.length > limit) return normal
+        val out = ArrayList<SpeechChunk>(normal.size + sentences.size)
+        out.add(SpeechChunk(first, SpeechBoundary.NONE))
+        val rest = mergePieces(sentences.drop(1), limit)
         for (piece in rest) {
             out.add(SpeechChunk(piece, boundaryAfter(out.last().text)))
         }

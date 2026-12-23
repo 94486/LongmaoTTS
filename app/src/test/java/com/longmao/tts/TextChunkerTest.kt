@@ -94,6 +94,25 @@ class TextChunkerTest {
     }
 
     @Test
+    fun streamingSplitShortensSingleChunkWithMultipleSentences() {
+        val text = "傍晚的风从窗边吹进来，屋里一下子安静了。你好，我是你的离线声音助手，很高兴在这里和你聊天。"
+        val normal = TextChunker.split(text, 72)
+        assertEquals(listOf(text), normal)
+        val detailed = TextChunker.splitStreamingDetailed(text)
+        assertEquals(2, detailed.size)
+        assertEquals("傍晚的风从窗边吹进来，屋里一下子安静了。", detailed[0].text)
+        assertEquals("你好，我是你的离线声音助手，很高兴在这里和你聊天。", detailed[1].text)
+        assertEquals(SpeechBoundary.SENTENCE, detailed[1].boundaryBefore)
+        assertEquals(text, detailed.joinToString("") { it.text })
+    }
+
+    @Test
+    fun streamingSplitKeepsSingleSentenceUntouched() {
+        val text = "傍晚的风从窗边轻轻吹进来，把桌上的书页翻得沙沙作响，我放下手里的茶杯，抬头看见天边的云慢慢染成了橘红色。"
+        assertEquals(1, TextChunker.splitStreamingDetailed(text).size)
+    }
+
+    @Test
     fun streamingSplitEnglishKeepsWordsAndCharOrder() {
         val text = "The quick brown fox jumps over the lazy dog. " +
             "It keeps running through the quiet forest until the sun goes down behind the mountains. " +
@@ -101,7 +120,9 @@ class TextChunkerTest {
         val normal = TextChunker.split(text, 72)
         val stream = TextChunker.splitStreaming(text)
         assertTrue(normal.size > 1)
-        assertTrue(stream.first().length <= TextChunker.FIRST_CHUNK_CHARS)
+        assertTrue(stream.first().length <= 72)
+        // 首句完整保留，不能在句中/单词中间硬切
+        assertTrue("first=${stream.first()}", stream.first().endsWith("."))
         for (c in stream) {
             assertTrue(c.length <= 72)
             assertTrue(!c.startsWith(" ") && !c.endsWith(" "))
@@ -115,11 +136,12 @@ class TextChunkerTest {
     }
 
     @Test
-    fun streamingSplitHardSplitsLongFirstSentence() {
+    fun streamingSplitDoesNotCutInsideLongFirstSentence() {
         val text = "测".repeat(150)
+        val normal = TextChunker.split(text, 72)
         val stream = TextChunker.splitStreaming(text)
-        assertTrue(stream.size >= 3)
-        assertTrue(stream.first().length <= TextChunker.FIRST_CHUNK_CHARS)
+        assertEquals(normal, stream)
+        assertEquals(72, stream.first().length)
         for (c in stream) assertTrue(c.length <= 72)
         assertEquals(text, stream.joinToString(""))
     }
@@ -226,10 +248,11 @@ class TextChunkerTest {
     fun streamingDetailedPreservesParagraphBoundary() {
         val text = "甲".repeat(40) + "。\n第二段。"
         val chunks = TextChunker.splitStreamingDetailed(text, 72, 16)
-        assertEquals(3, chunks.size)
+        assertEquals(2, chunks.size)
+        assertEquals("甲".repeat(40) + "。", chunks.first().text)
         assertEquals("第二段。", chunks.last().text)
         assertEquals(
-            listOf(SpeechBoundary.NONE, SpeechBoundary.HARD, SpeechBoundary.PARAGRAPH),
+            listOf(SpeechBoundary.NONE, SpeechBoundary.PARAGRAPH),
             chunks.map { it.boundaryBefore }
         )
     }
@@ -251,12 +274,12 @@ class TextChunkerTest {
         val clause = "今天早上我起得很早，洗漱完以后先去楼下买了一份热腾腾的早饭，然后沿着河边慢慢走到公园，" +
             "坐在长椅上看着来来往往的人群和湖面上游来游去的水鸟，听着树叶沙沙作响，" +
             "喝着温热的豆浆慢慢发呆，心里觉得特别平静。"
-        assertEquals(listOf(90, 90), gaps(TextChunker.splitStreamingDetailed(clause)))
+        assertEquals(listOf(90), gaps(TextChunker.splitStreamingDetailed(clause)))
         assertEquals(listOf(90), gaps(TextChunker.splitDetailed(clause, 72)))
         assertEquals(listOf(90), gaps(TextChunker.splitDetailed(clause, 96)))
 
         val hard = "测".repeat(120)
-        assertEquals(listOf(60, 60), gaps(TextChunker.splitStreamingDetailed(hard)))
+        assertEquals(listOf(60), gaps(TextChunker.splitStreamingDetailed(hard)))
         assertEquals(listOf(60), gaps(TextChunker.splitDetailed(hard, 96)))
     }
 

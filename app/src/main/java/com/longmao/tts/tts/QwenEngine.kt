@@ -4,43 +4,49 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import android.util.Log
-import com.longmao.tts.core.Plan
 import com.longmao.tts.pack.PackManifestParser
 import com.qwen3.android.Engine
 import dev.renakoni.voicebox.model.qwen3.QwenDevices
 import java.io.File
+import java.security.MessageDigest
 
 class QwenException(message: String) : Exception(message)
 
 /**
  * Qwen3-TTS-0.6B 离线引擎封装（qwen3-android ggml 运行时）。
  *
- * - Talker（0.6B Q4_K_M）固定在 CPU 上推理；12 Hz 编解码器在骁龙方案上优先走 Vulkan，并尝试 Hexagon HTP，
- *   探测失败自动逐级回退；天玑方案使用纯 CPU 运行库。
+ * - Talker（0.6B Q4_K_M）固定在 CPU 上推理；12 Hz 编解码器优先走 Vulkan，并尝试 Hexagon HTP，
+ *   探测失败自动逐级回退。
  * - 参考音频传 24 kHz 单声道 WAV 路径；参考原文可选（为空走 x_vector_only 音色特征模式，非空走完整上下文克隆）。
  * - 回调在合成线程同步触发，直接拷贝 PCM 到列表，合成结束后拼接。
  */
 class QwenEngine(private val context: Context) {
-    private var handle = 0L
-    private var loadedKey: String? = null
-    private var backend = ""
-    private var libsLoaded = false
-    private var libAccel = false
-    private var libInt8 = false
-    private var htpReady = false
-    private var vulkanReady = false
+    @Volatile private var handle = 0L
+    @Volatile private var loadedKey: String? = null
+    @Volatile private var backend = ""
+    @Volatile private var libsLoaded = false
+    @Volatile private var libAccel = false
+    @Volatile private var libInt8 = false
+    @Volatile private var htpReady = false
+    @Volatile private var vulkanReady = false
 
-    var lastLoadMs: Long = 0L
+    @Volatile var lastLoadMs: Long = 0L
         private set
 
+    /** 当前进程已加载的 runtime 目录 .so 指纹；导入新包后若变化，需重启进程才能加载新运行时。 */
+    @Volatile var loadedRuntimeSignature: String? = null
+        private set
+
+    // 只读状态不加 @Synchronized：合成期间 synthesize() 长时间持有对象锁，
+    // UI 线程刷新状态若等待同一把锁会阻塞甚至 ANR。
     val loadedKeyOrNull: String?
-        @Synchronized get() = loadedKey
+        get() = loadedKey
 
     val backendLabel: String
-        @Synchronized get() = backend
+        get() = backend
 
     val isLoaded: Boolean
-        @Synchronized get() = handle != 0L
+        get() = handle != 0L
 
     @Synchronized
     fun ensureOpen(packRoot: File) {
@@ -103,7 +109,7 @@ class QwenEngine(private val context: Context) {
         val cpuJni = File(runtime, "cpu/libqwen3_jni.so")
 
         // 加速库（Vulkan / Hexagon HTP 路径）只在 Android 12（API 31）及以上尝试，低版本直接用 CPU 运行库
-        if (Plan.id == Plan.SNAPDRAGON && Build.VERSION.SDK_INT >= 31 && accelBase.isFile) {
+        if (Build.VERSION.SDK_INT >= 31 && accelBase.isFile) {
             val useI8 = try {
                 QwenDevices.hasInt8Kernels()
             } catch (e: Throwable) {
@@ -180,7 +186,6 @@ class QwenEngine(private val context: Context) {
                 throw QwenException("高质量离线包缺少 CPU 运行时组件，请重新导入。")
             }
             val reason = when {
-                Plan.id != Plan.SNAPDRAGON -> "plan=${Plan.id}"
                 Build.VERSION.SDK_INT < 31 -> "sdk=${Build.VERSION.SDK_INT}<31"
                 else -> "missing ${accelBase.absolutePath}"
             }
@@ -189,6 +194,7 @@ class QwenEngine(private val context: Context) {
             System.load(checkpoint.absolutePath)
             libAccel = false
         }
+        loadedRuntimeSignature = runtimeSignature(runtime)
         libsLoaded = true
     }
 
@@ -205,7 +211,6 @@ class QwenEngine(private val context: Context) {
     }
 
     /** 给界面展示的一行加速状态摘要（只反映当前进程已加载的运行库）。 */
-    @Synchronized
     fun accelerationSummary(): String {
         if (!libsLoaded) return "尚未加载"
         val lib = when {
@@ -334,5 +339,32 @@ class QwenEngine(private val context: Context) {
 
         val isSupportedAbi: Boolean
             get() = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }
+
+        /** 对 runtime 目录下全部 .so（路径 + 内容）计算 SHA-256 指纹，用于检测离线包运行时是否变化。 */
+        fun runtimeSignature(runtime: File): String {
+            if (!runtime.isDirectory) return ""
+            val files = runtime.walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".so") }
+                .sortedBy { it.relativeTo(runtime).path }
+                .toList()
+            if (files.isEmpty()) return ""
+            return try {
+                val md = MessageDigest.getInstance("SHA-256")
+                val buf = ByteArray(64 * 1024)
+                for (f in files) {
+                    md.update(f.relativeTo(runtime).path.toByteArray(Charsets.UTF_8))
+                    f.inputStream().use { ins ->
+                        while (true) {
+                            val n = ins.read(buf)
+                            if (n < 0) break
+                            md.update(buf, 0, n)
+                        }
+                    }
+                }
+                md.digest().joinToString("") { "%02x".format(it) }
+            } catch (_: Exception) {
+                ""
+            }
+        }
     }
 }

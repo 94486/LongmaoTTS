@@ -294,7 +294,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
                 android:lineSpacingExtra="2dp"
-                android:text="范围 1–4096，默认 2048。合成文本会自动分块，一般不需要调大。"
+                android:text="范围 1–4096，默认 2048；Talker KV 上下文为 2048，实际生成长度会按提示占用自动收紧。"
                 android:textColor="@color/text_tertiary"
                 android:textSize="12sp" />
 

@@ -8,7 +8,6 @@ import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import android.util.Log
 import com.longmao.tts.App
-import com.longmao.tts.core.Plan
 import com.longmao.tts.voice.VoiceCompat
 import com.longmao.tts.voice.VoiceProfile
 import kotlinx.coroutines.CancellationException
@@ -217,12 +216,12 @@ class LongmaoTextToSpeechService : TextToSpeechService() {
         }
     }
 
-    private fun hasQwenPack(): Boolean = Plan.supportsQwen && graph.packManager.hasQwen()
+    private fun hasQwenPack(): Boolean = graph.packManager.hasQwen()
 
     private fun buildVoiceEntries(): List<VoiceEntry> {
         val pack = graph.packManager.installed()
         val zipOk = pack?.hasZipVoice == true
-        val qwenOk = Plan.supportsQwen && pack?.hasQwen == true
+        val qwenOk = pack?.hasQwen == true
         if (!zipOk && !qwenOk) return emptyList()
         val activeId = graph.prefs.activeVoiceId
         val profiles = graph.voiceStore.list()
@@ -272,10 +271,15 @@ class LongmaoTextToSpeechService : TextToSpeechService() {
         val target = SystemTts.matchOrDefault(language, country, includeQwen) ?: return entries.first()
         val canon = target.locale.language
         val candidates = entries.filter { it.lang.locale.language == canon }
-        val exact = candidates.firstOrNull {
+        val exact = candidates.filter {
             it.lang.locale.country.equals(target.locale.country, ignoreCase = true)
         }
-        return exact ?: candidates.firstOrNull() ?: entries.first()
+        val pool = exact.ifEmpty { candidates }
+        // 同一音色同时支持两档时，系统 TTS 默认优先高质量档 Qwen3：热态更快、朗读更自然；
+        // 未填参考原文的音色本来就只有 Qwen3 可用，行为一致。
+        return pool.firstOrNull { it.engineId == VoiceCompat.ENGINE_QWEN3 }
+            ?: pool.firstOrNull()
+            ?: entries.first()
     }
 
     private fun writePcm16(callback: SynthesisCallback, samples: FloatArray, stop: AtomicBoolean): Boolean {
