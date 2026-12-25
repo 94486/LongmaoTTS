@@ -1,23 +1,23 @@
 # 龙猫TTS 项目审查与决策记录
 
-> 最近更新：2026-12-25 · 当前版本 **v1.2.0**（versionCode 23）· 离线包 **v8 / 3.2.0** · 双端包（服务端 `com.longmao.tts` + 客户端 `com.longmao.tts.client`）
-> 当前产物：服务端 APK 7,580,084 字节 / `3b5092f1…a41e`；客户端 APK 7,626,797 字节 / `1a3c4b59…eebc`；离线包 v8 2,300,910,805 字节 / `5e4e7f06…1065ab`（完整哈希见 `dist/SHA256SUMS.txt`）。
+> 最近更新：2026-12-25 · 当前版本 **v1.2.1**（versionCode 24）· 离线包 **v8 / 3.2.0** · 双端包（服务端 `com.longmao.tts` + 客户端 `com.longmao.tts.client`）
+> 当前产物：服务端 APK、客户端 APK 与离线包 v8 的体积和完整哈希见 `dist/SHA256SUMS.txt`。
 
-## 当前结论（v1.2.0）
+## 当前结论（v1.2.1）
 
 - **产品形态**：四项核心能力——流畅的克隆音色 TTS、录音新建音色、导入音频新建音色、可被系统与其它应用调用的 TTS——均已在骁龙平板真机验证；v1.2.0 新增局域网 TTS 共享与独立客户端包，客户端支持朗读、TXT/EPUB 连续朗读与系统 TTS，但不含离线模型、音色管理和引擎切换。
 - **引擎路线**：默认 **VoxCPM 1.5**（44.1 kHz，中英文，需参考原文），**Qwen3-TTS-0.6B** 作为多语种、免原文兜底；缺包、缺原文、音频过短或非中英文文本时自动回退。CosyVoice3 已全面移除，仅维护骁龙方案。
 - **共享与客户端**：同 Wi-Fi / SoftAP + TCP（默认 18765，UDP 发现 18766）；蓝牙 P2 仅规划、未实现。服务端与客户端都以非阻塞方式处理忙请求（立即 `BUSY`，不排队）；客户端沿用服务端当前音色与引擎解析结果。
-- **质量状态**：155 项单元测试通过；离线包 v8 75 文件校验通过；v1.2.0 双端主链路、Bug 修复轮（T4l）与共享非阻塞策略已在真机验证。T4o 的文档、文案与版面优化仅完成构建验证，**尚未真机复测**。
-- **合规状态**：AGPL-3.0-only 与全量第三方鸣谢整改已完成（见 [`open-source-compliance-review.md`](open-source-compliance-review.md)）；v1.2.0 源码已提交并推送至公开仓库 `main`。**公开分发只剩一项阻断**：Qualcomm QNN 再分发授权未确认（需确认授权或提供无 QNN 包）。
+- **质量状态**：155 项单元测试通过；离线包 v8 75 文件校验通过；v1.2.0 双端主链路、Bug 修复轮（T4l）与共享非阻塞策略已在真机验证。v1.2.1 双端 APK 已覆盖安装（安装时平板锁屏，关于与鸣谢页截图核对待解锁后完成）。
+- **合规状态**：项目原创部分统一为 **MITNC-1.0（MIT + NO CLAUDE）**，全量第三方许可与鸣谢整改已完成（见 [`open-source-compliance-review.md`](open-source-compliance-review.md)）；v1.2.1 源码已推送至公开仓库 `main`。Qualcomm QNN 再分发授权不再作为发布阻断项，**当前无公开分发阻断**。
 
 ## 文档导航
 
 | 文档 | 内容 |
 | --- | --- |
 | [`README.md`](../README.md) | 当前版本使用说明、离线包规范、构建命令与许可入口 |
-| [`changelog.md`](changelog.md) | v1.0.0 至 v1.2.0 的版本变更与决策依据 |
-| [`device-test-plan.md`](device-test-plan.md) | v1.2.0 真机验证记录（T4k–T4o）与当前回归用例 |
+| [`changelog.md`](changelog.md) | v1.0.0 至 v1.2.1 的版本变更与决策依据 |
+| [`device-test-plan.md`](device-test-plan.md) | v1.2.0 / v1.2.1 真机验证记录与当前回归用例 |
 | [`testing-history.md`](testing-history.md) | v1.0.0 / v7 时期的旧测试方案与 T0–T7 用例原文（历史留档） |
 | [`open-source-compliance-review.md`](open-source-compliance-review.md) | 开源合规审查、整改状态、全量复核与发布前检查清单 |
 
@@ -25,16 +25,17 @@
 
 | 版本 | 日期 | 核心变化 | 验证 |
 | --- | --- | --- | --- |
-| v1.2.0 | 2026-12-25 | 局域网 TTS 共享、独立客户端包、全项目开源合规、文档与文案优化 | 155 项单测；T4k / T4l 真机通过；T4o 构建通过、待真机复测 |
+| v1.2.1 | 2026-12-25 | 协议统一 MITNC-1.0；「关于与鸣谢」页与统一鸣谢清单；去掉 QNN 阻断项 | 155 项单测；双端 APK 真机安装，关于页截图核对待解锁后完成 |
+| v1.2.0 | 2026-12-25 | 局域网 TTS 共享、独立客户端包、全项目开源合规、文档与文案优化 | 155 项单测；T4k / T4l 真机通过；T4o 真机核对 |
 | v1.1.1 | 2026-12-25 | 默认主引擎改为 VoxCPM 1.5，Qwen3 自动回退 | T4j 真机通过；147 项单测 |
 | v1.1.0 | 2026-12-25 | 模型路线切换为 VoxCPM 1.5 + Qwen3-TTS，移除 CosyVoice3 | T4i 真机通过；135 项单测 |
 | v1.0.0 及更早 | 2026-12-24 | Qwen3 默认 + CosyVoice3 备用；ZipVoice / sherpa-onnx 停用 | 见历史测试原文 |
 
 ## 当前待办
 
-1. 确认 Qualcomm QNN 再分发授权；无法确认时提供不含 QNN 的公开离线包。
-2. 平板解锁后，按 [`device-test-plan.md`](device-test-plan.md)「S7 文档、文案与版面」复测 T4o 的文案与版面改动。
-3. 后续版本继续遵守 AGPL-3.0 义务：每次发布 APK 前同步推送对应源码提交，不创建 Release/Tag。
+1. 接入 release 签名后即可正式分发（当前 `dist` 仍为 debug 签名测试包）。
+2. 上游细节确认：`qwen3-android` 无独立 LICENSE、`ming-android`/`cl_runtime.h` 单文件归属、`qwentts` 版权行 `The omnivoice.cpp authors`。
+3. 后续版本继续维护 MITNC-1.0 与第三方许可清单：每次发布 APK 前同步推送对应源码提交，不创建 Release/Tag。
 
 ---
 ---

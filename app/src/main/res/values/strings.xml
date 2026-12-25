@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">龙猫TTS</string>
+
+    <!-- 关于与鸣谢 -->
+    <string name="about_title">关于与鸣谢</string>
+    <string name="about_summary">软件信息与开源鸣谢</string>
+    <string name="about_info"><![CDATA[<b>作者</b>：略懂的大龙猫<br/><b>开源地址</b>：<a href="https://github.com/94486/LongmaoTTS">https://github.com/94486/LongmaoTTS</a><br/><b>开源协议</b>：<a href="https://github.com/94486/LongmaoTTS/blob/main/LICENSE">MITNC-1.0（MIT + NO CLAUDE）</a>]]></string>
+    <string name="about_attr_title">开源鸣谢</string>
+    <string name="about_attr_models_title">模型</string>
+    <string name="about_attr_models"><![CDATA[<b>VoxCPM 1.5</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Qwen3-TTS-0.6B</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a>]]></string>
+    <string name="about_attr_engines_title">推理引擎与运行库</string>
+    <string name="about_attr_engines"><![CDATA[<b>VoiceBag / VoiceBox</b> · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0-only</a><br/><b>qwen3-android</b> · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0-only</a><br/><b>VoxCPM.cpp</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>ggml</b> · <a href="https://opensource.org/license/mit">MIT</a><br/><b>ONNX Runtime</b> · <a href="https://opensource.org/license/mit">MIT</a><br/><b>OpenCL Headers</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>qwentts</b> · <a href="https://opensource.org/license/mit">MIT</a><br/><b>dr_wav (dr_libs)</b> · <a href="https://opensource.org/license/mit-0">Public Domain / MIT-0</a><br/><b>SoX Resampler (soxr)</b> · <a href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html">LGPL-2.1-or-later</a><br/><b>cpp-httplib</b> · <a href="https://opensource.org/license/mit">MIT</a><br/><b>yyjson</b> · <a href="https://opensource.org/license/mit">MIT</a><br/><b>ming-android OpenCL loader</b> · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0-only</a>]]></string>
+    <string name="about_attr_components_title">开源组件</string>
+    <string name="about_attr_components"><![CDATA[<b>AndroidX / Jetpack</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Material Components for Android</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Kotlin 标准库</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>kotlinx.coroutines</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>JetBrains Annotations</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Guava ListenableFuture</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Error Prone Annotations</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Material Design Icons</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a>]]></string>
+    <string name="about_attr_build_title">构建与测试工具</string>
+    <string name="about_attr_build"><![CDATA[<b>Gradle</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Android Gradle Plugin</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>Kotlin Gradle Plugin</b> · <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a><br/><b>JUnit 4</b> · <a href="https://www.eclipse.org/legal/epl-v10.html">EPL-1.0</a><br/><b>Hamcrest</b> · <a href="https://opensource.org/license/bsd-3-clause">BSD-3-Clause</a><br/><b>org.json</b> · Public Domain<br/><b>NumPy</b> · <a href="https://opensource.org/license/bsd-3-clause">BSD-3-Clause</a>]]></string>
 </resources>

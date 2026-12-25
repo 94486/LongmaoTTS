@@ -240,7 +240,7 @@ if ($hasDemo) {
 }
 
 # ---- 项目许可与对应源代码 ----
-Copy-Item -LiteralPath $projectLicensePath -Destination (Join-Path $stage "licenses\Longmao-AGPL-3.0.txt")
+Copy-Item -LiteralPath $projectLicensePath -Destination (Join-Path $stage "licenses\Longmao-MITNC-1.0.txt")
 $sourcesOut = Join-Path $stage "sources"
 New-Item -ItemType Directory -Force -Path $sourcesOut | Out-Null
 foreach ($s in $complianceSources) {
@@ -249,8 +249,8 @@ foreach ($s in $complianceSources) {
 $sourcesReadme = @(
     "龙猫TTS 离线包 · 对应源代码说明",
     "==========================================",
-    "项目许可：AGPL-3.0-only（见 ../licenses/Longmao-AGPL-3.0.txt）",
-    "应用源码：https://github.com/94486/LongmaoTTS （v1.2.0；发布产物时同步推送对应提交）",
+    "项目许可：MITNC-1.0（见 ../licenses/Longmao-MITNC-1.0.txt）",
+    "应用源码：https://github.com/94486/LongmaoTTS （v1.2.1）",
     "",
     "本目录包含离线包内两套原生运行时的上游对应源代码包：",
     "- voxcpm15-runtime-v8-sources.zip",
@@ -272,8 +272,8 @@ $noticeLines = [System.Collections.Generic.List[string]]::new()
 $noticeLines.AddRange([string[]]@(
     "龙猫TTS 离线包 · 组件来源与许可说明",
     "==========================================",
-    "龙猫TTS 项目许可：AGPL-3.0-only（licenses/Longmao-AGPL-3.0.txt；仓库 LICENSE）",
-    "应用源码：https://github.com/94486/LongmaoTTS （v1.2.0）",
+    "龙猫TTS 项目许可：MITNC-1.0（licenses/Longmao-MITNC-1.0.txt；仓库 LICENSE）",
+    "应用源码：https://github.com/94486/LongmaoTTS （v1.2.1）",
     "对应源代码：原生运行时源码包见 sources/ 目录；第三方声明见仓库 THIRD_PARTY_NOTICES.md",
     "",
     "1. VoxCPM 1.5（models/voxcpm/）",
@@ -292,7 +292,7 @@ $noticeLines.AddRange([string[]]@(
     "   - Qualcomm QNN（专有许可）：licenses/Qualcomm-LICENSE.pdf / Qualcomm-NOTICE.txt",
     "   - Android 绑定与 VoiceBox 补丁（AGPL-3.0-only）：licenses/VoiceBox-LICENSE.txt",
     "   - 说明：QNN 运行库仅包含 Hexagon v75（骁龙 8 Gen 3 等）；其他芯片探针失败后自动回退 OpenCL / CPU。",
-    "     本包依 AGPL-3.0-only 分发，对应源码见 sources/voxcpm15-runtime-v8-sources.zip 与仓库地址。",
+    "     VoiceBox 运行库依 AGPL-3.0-only 分发，对应源码见 sources/voxcpm15-runtime-v8-sources.zip 与仓库地址。",
     "3. Qwen3-TTS-0.6B Base（Q4_K_M Talker + 12Hz Codec，models/qwen3/）",
     "   - 上游：Qwen3-TTS（Alibaba Qwen，Apache-2.0），见 licenses/Qwen3-TTS-LICENSE.txt",
     "   - 权重来源：https://github.com/Renakoni/VoiceBag/releases/tag/qwen3-models-v1",

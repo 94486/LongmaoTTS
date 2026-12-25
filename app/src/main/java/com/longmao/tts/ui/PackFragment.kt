@@ -1,5 +1,6 @@
 package com.longmao.tts.ui
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -15,7 +16,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.longmao.tts.App
-import com.longmao.tts.BuildConfig
 import com.longmao.tts.R
 import com.longmao.tts.core.Fmt
 import com.longmao.tts.core.Plan
@@ -69,11 +69,8 @@ class PackFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         binding.planChipPack.text = Plan.displayName
         binding.tvPackRecommend.text = "对应离线包：${Plan.packFileName}"
-        binding.tvAbout.text = buildString {
-            append("龙猫TTS ${BuildConfig.VERSION_NAME} · ${Plan.displayName} · 作者：略懂的大龙猫\n")
-            append("离线包只存放模型与运行时，APK 只包含界面和调用层。\n")
-            append("模型：VoxCPM 1.5（默认）· Qwen3-TTS-0.6B，均为 Apache-2.0。\n")
-            append("开源许可：AGPL-3.0-only · 源码与第三方声明：https://github.com/94486/LongmaoTTS")
+        binding.cardAbout.setOnClickListener {
+            startActivity(Intent(requireContext(), AboutActivity::class.java))
         }
 
         binding.btnPackImport.setOnClickListener { launchPicker() }

@@ -81,7 +81,7 @@ $licenses = @(
     "licenses/VoiceBox-LICENSE.txt"
 )
 $complianceRequired = @(
-    "licenses/Longmao-AGPL-3.0.txt",
+    "licenses/Longmao-MITNC-1.0.txt",
     "sources/README.txt",
     "sources/voxcpm15-runtime-v8-sources.zip",
     "sources/qwen3-runtime-v7-sources.zip"

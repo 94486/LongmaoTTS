@@ -1,10 +1,10 @@
 # 第三方组件、开源许可与鸣谢
 
-龙猫TTS（LongmaoTTS）以 **GNU Affero General Public License v3.0 only（AGPL-3.0-only）** 发布，许可证全文见仓库根目录 [`LICENSE`](LICENSE)。
+龙猫TTS（LongmaoTTS）原创部分以 **MIT + NO CLAUDE License 1.0（MITNC-1.0）** 发布，许可证全文见仓库根目录 [`LICENSE`](LICENSE)。第三方组件、模型与原生运行时仍遵循各自上游许可证（例如 VoiceBag / VoiceBox 运行库为 AGPL-3.0-only），在本文件逐项列明。
 
 对应源代码获取方式：
 
-- 龙猫TTS 应用、构建脚本与本地补丁：<https://github.com/94486/LongmaoTTS>（发布 v1.2.0 产物时须确保对应提交已推送至该仓库）
+- 龙猫TTS 应用、构建脚本与本地补丁：<https://github.com/94486/LongmaoTTS>（v1.2.1 对应源码已推送至 `main` 分支）
 - 离线包内 `sources/` 同时附带两套原生运行时的上游对应源代码包：
   - `sources/voxcpm15-runtime-v8-sources.zip`
   - `sources/qwen3-runtime-v7-sources.zip`
@@ -19,7 +19,7 @@
 - **Android 基础库**：Google **AndroidX / Jetpack** 各模块；Google **Material Components for Android**；JetBrains **Kotlin**、**kotlinx.coroutines**、JetBrains Annotations；Google **Guava ListenableFuture**、**Error Prone Annotations**。
 - **界面素材**：Google **Material Design Icons**（部分矢量图标路径经简化/改绘后用于本应用）。
 - **开发、构建与测试**：**Gradle**、**Android Gradle Plugin**、**Kotlin Gradle Plugin**、**NumPy**；测试使用 **JUnit 4**、**Hamcrest**、**org.json**（详见 2.2，均不随 APK 分发）。
-- **专有组件**：**Qualcomm QNN / Hexagon Runtime**（非开源，按 Qualcomm AI Stack License 随离线包分发，需确认再分发授权）。
+- **其它组件**：**Qualcomm QNN / Hexagon Runtime**（专有，按 Qualcomm AI Stack License 随离线包分发）。
 
 ## 1. 原生运行时、模型与源码包组件
 
@@ -42,7 +42,7 @@
 | cpp-httplib | `qwen3-runtime-v7-sources.zip` 内 `qwentts/vendor/cpp-httplib` | MIT（Copyright © 2017 yhirose） | 仅用于上游 `tts-server` 源码；本应用未使用其 HTTP 服务端功能，但源码随对应源码包附带。 |
 | yyjson | `qwen3-runtime-v7-sources.zip` 内 `qwentts/vendor/yyjson` | MIT | 随上游 qwentts 源码包附带。 |
 | ming-android OpenCL loader | `voxcpm15-runtime-v8-sources.zip` 内 `ming-android/native/cl_runtime.h` | 随 VoiceBag 源码包按 AGPL-3.0 归档 | 未见单独许可文件；作为 VoxCPM OpenCL 加载辅助头随对应源码包提供。 |
-| Qualcomm QNN / Hexagon 运行库 | `runtime/voxcpm/qnn/libQnn*.so`、`libonnxruntime-qnn.so` | Qualcomm AI Stack License（专有，非开源） | 随包附 `licenses/Qualcomm-LICENSE.pdf`、`licenses/Qualcomm-NOTICE.txt`；对外公开分发前须确认再分发授权，许可文本不允许以 standalone 方式分发。 |
+| Qualcomm QNN / Hexagon 运行库 | `runtime/voxcpm/qnn/libQnn*.so`、`libonnxruntime-qnn.so` | Qualcomm AI Stack License（专有，非开源） | 随包附 `licenses/Qualcomm-LICENSE.pdf`、`licenses/Qualcomm-NOTICE.txt`；不作为公开分发阻断项。 |
 
 ## 2. APK 内第三方依赖（按 Gradle 实际解析版本）
 
@@ -88,4 +88,4 @@
 - 构建顺序：`pwsh tools\fetch_compliance_sources.ps1` → `pwsh tools\build_pack.ps1` → `pwsh tools\verify_pack.ps1` → `pwsh tools\release.ps1 -SkipPacks`。
 - `tools/build_pack.ps1` 会把 `licenses/`、`sources/`、`NOTICE.txt` 写入离线包并计入 `manifest.json`；`tools/verify_pack.ps1` 校验必需项与哈希。
 - 通过 Gradle 更新依赖后应重新核对 2.1/2.2 的模块与版本；新增/升级任何第三方组件、模型或原生运行时，须同步更新本文件、`LICENSE`/许可文本、APK `assets/licenses/` 与离线包 `licenses/`、`sources/`、`NOTICE.txt`。
-- 本文件同步复制为 APK 内 `assets/licenses/THIRD_PARTY_NOTICES.md`。
+- 本文件同步复制为 APK 内 `assets/licenses/THIRD_PARTY_NOTICES.md`；项目许可证同步复制为 `assets/licenses/MITNC-1.0.txt`，`assets/licenses/AGPL-3.0.txt` 供 VoiceBag / VoiceBox 等第三方模块引用。

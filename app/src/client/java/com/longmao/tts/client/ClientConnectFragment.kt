@@ -1,5 +1,6 @@
 package com.longmao.tts.client
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,6 +16,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.longmao.tts.databinding.FragmentClientConnectBinding
 import com.longmao.tts.share.ShareServer
 import com.longmao.tts.tts.SystemTtsSetup
+import com.longmao.tts.ui.AboutActivity
 import com.longmao.tts.ui.Ui
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,6 +67,9 @@ class ClientConnectFragment : Fragment() {
             }
         }
         binding.btnClientTtsTest.setOnClickListener { testSystemTts() }
+        binding.cardClientAbout.setOnClickListener {
+            startActivity(Intent(requireContext(), AboutActivity::class.java))
+        }
         refreshConnection()
         refreshTtsCard()
     }
@@ -109,7 +114,7 @@ class ClientConnectFragment : Fragment() {
                 append("尚未连接。\n")
                 append("1. 在服务端「离线包」页底部打开「局域网 TTS 共享」，查看地址与 6 位配对码；\n")
                 append("2. 两台设备连接同一 Wi-Fi，或由服务端开启热点后本机加入；\n")
-                append("3. 填写上方地址与配对码，点「连接」；也可先点「搜索局域网」自动填入地址。")
+                append("3. 填写服务端地址与配对码，点「连接」；也可先点「搜索局域网」自动填入地址。")
                 val err = ClientSession.lastError
                 if (!err.isNullOrBlank()) append("\n上次失败：$err")
             }

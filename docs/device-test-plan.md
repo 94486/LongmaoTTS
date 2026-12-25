@@ -1,12 +1,25 @@
 # 龙猫TTS 真机测试方案（骁龙）
 
-> **当前版本：v1.2.0（versionCode 23）+ 离线包 v8（3.2.0）· 服务端（`com.longmao.tts`）+ 客户端（`com.longmao.tts.client`）双包；主引擎 VoxCPM 1.5，Qwen3‑TTS‑0.6B 兜底**。当前版本的真机验证见下方「0. 当前版本验证」；「0.4」起为历史版本记录，CosyVoice3 已整体移除，旧 v6/v7 包不再被 App 接受。v1.0.0 时期的旧测试方案已移至 [`testing-history.md`](testing-history.md)。
+> **当前版本：v1.2.1（versionCode 24）+ 离线包 v8（3.2.0）· 服务端（`com.longmao.tts`）+ 客户端（`com.longmao.tts.client`）双包；主引擎 VoxCPM 1.5，Qwen3‑TTS‑0.6B 兜底**。当前版本的真机验证见下方「0. 当前版本验证」；「0.4」起为历史版本记录，CosyVoice3 已整体移除，旧 v6/v7 包不再被 App 接受。v1.0.0 时期的旧测试方案已移至 [`testing-history.md`](testing-history.md)。
 
 本方案对应四条验收主线：流畅的克隆音色 TTS、录音新建音色、导入音频新建音色、朗读自然且可被系统/其它应用通过系统 TTS 调用。综合审查结论与后续路线见 [`project-review.md`](project-review.md)。
 
-## 0. 当前版本验证（v1.2.0，2026-12-25）
+## 0. 当前版本验证（v1.2.1 / v1.2.0，2026-12-25）
 
-以下按验证顺序记录 v1.2.0 的真机结果：主链路（T4k）→ Bug 与 UI 细节（T4l）→ 开源合规与文字优化（T4m–T4o）。
+以下按验证顺序记录 v1.2.1 与 v1.2.0 的真机结果：关于与鸣谢页及协议调整（T4p）→ 主链路（T4k）→ Bug 与 UI 细节（T4l）→ 开源合规与文字优化（T4m–T4o）。
+
+### 0.0 关于与鸣谢页与协议统一（T4p，v1.2.1，2026-12-25）
+
+**改动**：项目原创部分协议由 AGPL-3.0-only 统一为 MITNC-1.0（MIT + NO CLAUDE），同步根 `LICENSE`、APK `assets/licenses/MITNC-1.0.txt`、`THIRD_PARTY_NOTICES.md` 与离线包许可文件名；新增服务端/客户端共用的「关于与鸣谢」页（`AboutActivity`），上方展示软件名称、版本、作者（略懂的大龙猫）、开源地址与 MITNC-1.0，下方按模型、推理引擎与运行库、开源组件、构建与测试工具统一列出第三方模块名称与许可协议；修正客户端连接步骤 3 文案；文档不再将 Qualcomm QNN 再授权列为发布阻断项。
+
+**产物**：双端 APK 与离线包 v8 的最新体积、SHA-256 见 `dist/SHA256SUMS.txt`；单测 155 项全通过。
+
+| 检查项 | 结果 |
+| --- | --- |
+| 安装与版本 | 服务端 `com.longmao.tts`、客户端 `com.longmao.tts.client` 均覆盖安装成功，`versionName=1.2.1 / versionCode=24` |
+| 服务端关于页 | 待解锁后核对：「离线包」页底部「关于与鸣谢」入口与页面展示（软件名称、版本、作者、开源地址、MITNC-1.0 及全部开源鸣谢分组） |
+| 客户端关于页 | 待解锁后核对：「连接」页底部「关于与鸣谢」入口与页面展示；连接步骤 3 已改为「填写服务端地址与配对码」 |
+| 许可资产 | 两端 APK 均包含 `assets/licenses/MITNC-1.0.txt` 与更新后的 `THIRD_PARTY_NOTICES.md`；离线包 v8 包含 `licenses/Longmao-MITNC-1.0.txt`，`verify_pack.ps1` PASS |
 
 ### 0.1 双包主链路（T4k：双端读写、多章续读与系统默认 TTS 通过）
 
@@ -66,8 +79,8 @@
 | --- | --- |
 | APK 资产 | 两端 APK 均含 `assets/licenses/{AGPL-3.0,Apache-2.0,MIT-ONNXRuntime,MIT-ggml,MIT-qwentts}.txt` 与 `THIRD_PARTY_NOTICES.md`（哈希与仓库一致） |
 | 离线包内容 | 含 `licenses/Longmao-AGPL-3.0.txt`、`sources/README.txt`、两份运行时源码 zip（SHA-256 与 `fetch_compliance_sources.ps1` 锁定值一致）、更新后的 `NOTICE.txt`；manifest 75 文件逐项校验 PASS |
-| 真机状态 | T4o 双端 APK 已安装到骁龙平板（`versionCode=23 / 1.2.0`）；安装时平板处于息屏锁屏，**S7 版面用例待解锁后复测** |
-| 待处理 | Qualcomm QNN 再分发授权确认或无 QNN 公开包；解锁后复测 S7 |
+| 真机状态 | T4o 双端 APK 已安装到骁龙平板（`versionCode=23 / 1.2.0`）；T4o 版面已在解锁后截图核对，v1.2.1 关于页截图核对待解锁后完成 |
+| 待处理 | 无；Qualcomm QNN 授权已不作为发布阻断项（v1.2.1） |
 
 
 ## 0.4 历史版本：v1.1.1 / v8（T4j，2026-12-25，默认引擎切到 VoxCPM）

@@ -50,6 +50,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.AboutActivity"
+            android:exported="false" />
+
         <service
             android:name=".tts.LongmaoTextToSpeechService"
             android:exported="true"
