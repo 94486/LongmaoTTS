@@ -1,7 +1,7 @@
 # 龙猫TTS 开源合规审查报告
 
-- 审查日期：2026-12-25（初版审查 + 全量复核；v1.2.1 协议统一为 MITNC-1.0）
-- 审查对象：本仓库工作区（v1.2.1 / versionCode 24）、公开仓库 `https://github.com/94486/LongmaoTTS`、`dist\` 下当前发布产物
+- 审查日期：2026-12-25（初版审查 + 全量复核；v1.2.1 协议统一为 MITNC-1.0，v1.2.2 仅修复 VoxCPM 首音，无新增依赖）
+- 审查对象：本仓库工作区（v1.2.2 / versionCode 25）、公开仓库 `https://github.com/94486/LongmaoTTS`、`dist\` 下当前发布产物
 - 审查范围：源码与 JNI 派生关系、离线包与 APK 内第三方组件、许可证文本与鸣谢、对应源代码义务、模型权重许可、Qualcomm 专有组件说明、公开仓库发布前材料清理
 
 > 本报告是工程合规审查，不构成正式法律意见；涉及 Qualcomm 专有许可和商业分发时，最终应让法律/商务确认。
@@ -10,7 +10,7 @@
 
 - **MITNC-1.0 与第三方许可整改已完成**：根 `LICENSE`、`THIRD_PARTY_NOTICES.md`、第三方许可文本、APK `assets/licenses/`、离线包 `licenses/` 与 `sources/` 对应源码包均已落地，并通过构建脚本固定校验。第三方组件（如 VoiceBag / VoiceBox 运行库）继续遵循其上游许可，不受项目协议调整影响。
 - **当前无公开分发阻断**：Qualcomm QNN 再分发授权按项目决定不再作为发布阻断项；离线包继续随附 `licenses/Qualcomm-LICENSE.pdf` 与 `Qualcomm-NOTICE.txt`。
-- **源码同步已完成**：v1.2.1（含 MITNC-1.0 协议、关于与鸣谢页与文档更新）已提交并推送至公开仓库 `main` 分支，仓库地址与实际版本对应。
+- **源码同步已完成**：v1.2.2（在 v1.2.1 MITNC-1.0 协议、关于与鸣谢页基础上修复 VoxCPM 首音）已提交并推送至公开仓库 `main` 分支，仓库地址与实际版本对应。
 
 ## 1. 当前整改状态（2026-12-25）
 
@@ -148,14 +148,14 @@ AGPL-3.0 第 1、4、6 条要求提供“对应源代码”（生成、安装、
 - [x] 根目录有 `LICENSE`（MITNC-1.0）且 README 写明项目许可和源码 URL
 - [x] 服务端 + 客户端 APK 内含 MITNC-1.0/AGPL/Apache/MIT 许可文本与第三方 NOTICE
 - [x] 服务端（离线包 → 关于与鸣谢）与客户端（连接 → 关于与鸣谢）展示软件信息、作者、开源地址、协议与全部第三方模块名称及许可协议（双端真机核对通过）
-- [x] 当前发布版本源码已推送至公开仓库 `main`（v1.2.1 已提交推送）
+- [x] 当前发布版本源码已推送至公开仓库 `main`（v1.2.2 已提交推送）
 - [x] VoiceBag 运行时对应源码包（`voxcpm15-runtime-v8-sources.zip`、`qwen3-runtime-v7-sources.zip`）固定哈希并打入离线包 `sources/`；本地补丁与构建脚本在本仓库
 - [x] `checkpoint_rows.cpp`、`qwen3_jni_cached.cpp`、`Engine.java`、`VoxNative.kt`、`QwenDevices.java` 带 SPDX/来源说明
 - [x] Qualcomm QNN 许可文本随离线包分发；再分发授权按项目决定不作为公开分发阻断项
 - [x] 离线包 `NOTICE.txt` 与 `THIRD_PARTY_NOTICES.md` 覆盖模型、原生库、Qualcomm、AndroidX/Material/Kotlin 等全部组件与鸣谢
 - [x] 旧 CosyVoice 脚本已加入 `.gitignore`，不再随版本库分发
 - [x] `app/libs/sherpa-onnx-2.0.4.aar` 已从版本库删除
-- [x] `dist` 中 APK/离线包与公开仓库源码版本一致（v1.2.1 已推送 `main`；仍为 debug 签名测试包）
+- [x] `dist` 中 APK/离线包与公开仓库源码版本一致（v1.2.2 已推送 `main`；仍为 debug 签名测试包）
 
 ## 9. 全量开源许可复核与整改（T4n，2026-12-25）
 
@@ -173,6 +173,6 @@ AGPL-3.0 第 1、4、6 条要求提供“对应源代码”（生成、安装、
 | 专有组件 | Qualcomm QNN / Hexagon 运行库 | Qualcomm AI Stack License | 离线包 `licenses/Qualcomm-*`；不作为公开分发阻断项 |
 
 - `THIRD_PARTY_NOTICES.md` 包含“0. 开源鸣谢”，按语音模型与推理、Android 适配、Android 基础库、界面素材、开发构建测试、其它组件分类，并保留逐组件许可表与完整 Maven 坐标清单。
-- v1.2.1 同步更新 `app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md`、新增 `MITNC-1.0.txt`；双端 APK 与重建后的离线包 v8 体积及哈希见 `dist/SHA256SUMS.txt`。
+- v1.2.1 同步更新 `app/src/main/assets/licenses/THIRD_PARTY_NOTICES.md`、新增 `MITNC-1.0.txt`；v1.2.2 未新增依赖、未改许可资产；双端 APK 与离线包 v8 体积及哈希见 `dist/SHA256SUMS.txt`。
 - 旧 `tools/quantize_speech_tokenizer.py` 已加入 `.gitignore`；`app/libs/sherpa-onnx-2.0.4.aar` 已从版本库删除。
 - 仍待上游确认（不阻断发布）：`qwen3-android` 无独立 LICENSE 文件、`ming-android`/`cl_runtime.h` 单文件归属、`qwentts` 版权行 `The omnivoice.cpp authors`。

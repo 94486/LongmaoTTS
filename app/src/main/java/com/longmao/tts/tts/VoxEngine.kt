@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import com.longmao.tts.core.WavIo
 import dev.renakoni.voicebox.model.voxcpm15.VoxNative
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -182,6 +183,26 @@ class VoxEngine(private val context: Context) {
                 var done = false
                 var generationStartedAt = SystemClock.elapsedRealtime()
                 val deadline = generationStartedAt + GENERATION_TIMEOUT_MS
+                val gate = LeadingSilenceGate()
+                fun emit(pcm: FloatArray) {
+                    totalSamples += pcm.size
+                    pcmOut.append(pcm)
+                    if (firstPcmMs == 0L) {
+                        firstPcmMs = ((SystemClock.elapsedRealtime() - generationStartedAt).coerceAtLeast(1L))
+                    }
+                    emitted = true
+                    if (onPcm != null) {
+                        try {
+                            onPcm(pcm)
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "onPcm 回调异常：${t.message}")
+                        }
+                    }
+                }
+                fun accept(pcm: FloatArray) {
+                    val ready = gate.feed(pcm)
+                    if (ready.isNotEmpty()) emit(ready)
+                }
 
                 while (!done) {
                     if (cancelled()) return cancelLocked(route)
@@ -204,21 +225,7 @@ class VoxEngine(private val context: Context) {
                         }
                         frag.delete()
                         nextFragment++
-                        if (pcm.isNotEmpty()) {
-                            totalSamples += pcm.size
-                            pcmOut.append(pcm)
-                            if (firstPcmMs == 0L) {
-                                firstPcmMs = ((SystemClock.elapsedRealtime() - generationStartedAt).coerceAtLeast(1L))
-                            }
-                            emitted = true
-                            if (onPcm != null) {
-                                try {
-                                    onPcm(pcm)
-                                } catch (t: Throwable) {
-                                    Log.w(TAG, "onPcm 回调异常：${t.message}")
-                                }
-                            }
-                        }
+                        accept(pcm)
                     }
 
                     val line = s.responseQueue.poll(15, TimeUnit.MILLISECONDS) ?: continue
@@ -246,21 +253,7 @@ class VoxEngine(private val context: Context) {
                     val pcm = readFragment(frag)
                     frag.delete()
                     nextFragment++
-                    if (pcm.isNotEmpty()) {
-                        totalSamples += pcm.size
-                        pcmOut.append(pcm)
-                        if (firstPcmMs == 0L) {
-                            firstPcmMs = ((SystemClock.elapsedRealtime() - generationStartedAt).coerceAtLeast(1L))
-                        }
-                        emitted = true
-                        if (onPcm != null) {
-                            try {
-                                onPcm(pcm)
-                            } catch (t: Throwable) {
-                                Log.w(TAG, "onPcm 回调异常：${t.message}")
-                            }
-                        }
-                    }
+                    accept(pcm)
                 }
                 elapsedMs = SystemClock.elapsedRealtime() - t0
 
@@ -270,8 +263,8 @@ class VoxEngine(private val context: Context) {
                         throw VoxException("文本超出 VoxCPM 上下文长度，请拆成更短的段落后重试。")
                     }
                     val reported = rep.optInt("samples", 0)
-                    if (reported > 0 && reported != totalSamples) {
-                        Log.w(TAG, "分片样本数 $totalSamples 与引擎报告 $reported 不一致")
+                    if (reported > 0 && reported != totalSamples + gate.droppedSamples) {
+                        Log.w(TAG, "分片样本数 $totalSamples（裁掉前导静音 ${gate.droppedSamples}）与引擎报告 $reported 不一致")
                     }
                 }
                 if (totalSamples <= 0) throw VoxException("VoxCPM 未产生音频。")
@@ -279,6 +272,9 @@ class VoxEngine(private val context: Context) {
                 File(s.workDir, "speech.wav").delete()
                 val out = pcmOut.toArray()
                 val rtf = if (totalSamples > 0) elapsedMs.toDouble() / (totalSamples * 1000.0 / SAMPLE_RATE) else 0.0
+                if (gate.droppedSamples > 0) {
+                    Log.i(TAG, "trimmed leading silence=${gate.droppedSamples * 1000 / SAMPLE_RATE}ms")
+                }
                 Log.i(
                     TAG,
                     "synth route=$route chars=${text.length} samples=$totalSamples elapsed=${elapsedMs}ms firstPcm=${firstPcmMs}ms rtf=${"%.3f".format(rtf)}"
@@ -353,7 +349,11 @@ class VoxEngine(private val context: Context) {
             if (encoded.exists()) encoded.delete()
             try {
                 if (wav.extension.equals("wav", ignoreCase = true)) {
-                    wav.copyTo(reference, overwrite = true)
+                    // VoxCPM 是续写式克隆：参考音频若在语音中途结束，模型会把截断的尾音续到每段开头。
+                    // 编码前统一补 0.5s 静音作为语音结束边界，避免每段首帧出现无意义音节。
+                    val pcm = WavIo.read(wav)
+                    val tail = FloatArray(pcm.sampleRate * REFERENCE_TAIL_SILENCE_MS / 1000)
+                    WavIo.writeMono16(reference, pcm.samples + tail, pcm.sampleRate)
                 } else {
                     throw VoxException("参考音频格式不受支持（需要 WAV）。")
                 }
@@ -601,7 +601,7 @@ class VoxEngine(private val context: Context) {
 
     private fun audioHash(wav: File): String {
         val md = MessageDigest.getInstance("SHA-256")
-        md.update("voxcpm15-v1\u0000".toByteArray(Charsets.UTF_8))
+        md.update("voxcpm15-v2-tailpad500\u0000".toByteArray(Charsets.UTF_8))
         wav.inputStream().use { ins ->
             val buf = ByteArray(64 * 1024)
             while (true) {
@@ -645,6 +645,7 @@ class VoxEngine(private val context: Context) {
         const val SAMPLE_RATE = 44100
         const val SAMPLING_STEPS = 10
         const val CFG_VALUE = 2.0f
+        private const val REFERENCE_TAIL_SILENCE_MS = 500
 
         private const val OPEN_TIMEOUT_MS = 180_000L
         private const val PROMPT_TIMEOUT_MS = 60_000L

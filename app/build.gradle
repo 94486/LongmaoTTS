@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersionName = '1.2.1'
-def appVersionCode = 24
+def appVersionName = '1.2.2'
+def appVersionCode = 25
 
 android {
     namespace 'com.longmao.tts'

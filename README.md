@@ -1,8 +1,8 @@
 # 龙猫TTS（LongmaoTTS）
 
-Android 离线声音克隆 TTS，仅提供**骁龙方案**，当前版本 **v1.2.1**（versionCode 24）。项目以 **MITNC-1.0（MIT + NO CLAUDE）** 开源。
+Android 离线声音克隆 TTS，仅提供**骁龙方案**，当前版本 **v1.2.2**（versionCode 25）。项目以 **MITNC-1.0（MIT + NO CLAUDE）** 开源。
 
-v1.2.1 包含两个 APK：服务端（A 设备）负责离线合成与局域网共享，客户端（B 设备）通过局域网使用服务端的朗读能力，并可注册为系统 TTS。
+v1.2.2 包含两个 APK：服务端（A 设备）负责离线合成与局域网共享，客户端（B 设备）通过局域网使用服务端的朗读能力，并可注册为系统 TTS。
 
 ## 功能一览
 
@@ -21,14 +21,14 @@ v1.2.1 包含两个 APK：服务端（A 设备）负责离线合成与局域网�
 
 | 文件 | 说明 |
 | --- | --- |
-| `longmao-tts-snapdragon-1.2.1-debug.apk` | 服务端 App（`com.longmao.tts`，6,519,314 字节，debug 签名）：离线 TTS + 局域网共享 + 系统 TTS + 阅读 |
-| `longmao-tts-client-1.2.1-debug.apk` | 客户端 App（`com.longmao.tts.client`，6,610,691 字节，debug 签名）：连接服务端朗读/阅读 + 系统 TTS |
+| `longmao-tts-snapdragon-1.2.2-debug.apk` | 服务端 App（`com.longmao.tts`，6,626,908 字节，debug 签名）：离线 TTS + 局域网共享 + 系统 TTS + 阅读 |
+| `longmao-tts-client-1.2.2-debug.apk` | 客户端 App（`com.longmao.tts.client`，6,612,915 字节，debug 签名）：连接服务端朗读/阅读 + 系统 TTS |
 | `longmao-tts-snapdragon-pack-v8.zip` | 离线包 v8（3.2.0，2,300,901,876 字节，75 个文件，解压约 2.59 GiB）：VoxCPM 1.5 + Qwen3-TTS-0.6B + 运行时 + 许可与源码 |
 
 当前 SHA-256（完整值见 `dist/SHA256SUMS.txt`）：
 
-- 服务端 APK：`93bcf365…aa3b`
-- 客户端 APK：`38a8aad5…bf95`
+- 服务端 APK：`c28b3bc3…9d8743`
+- 客户端 APK：`e7d98be9…8adb71`
 - 离线包 v8：`b5dc9974…c9a5`
 
 历史 v6 / v7 离线包已停止支持，也不再随 `dist/` 分发。更长的审查与真机记录见 [`docs/project-review.md`](docs/project-review.md) 和 [`docs/device-test-plan.md`](docs/device-test-plan.md)。
@@ -37,7 +37,7 @@ v1.2.1 包含两个 APK：服务端（A 设备）负责离线合成与局域网�
 
 ### 服务端（A 设备）
 
-1. 安装 `longmao-tts-snapdragon-1.2.1-debug.apk`。覆盖安装会保留音色库、书架和进度；旧 v6 / v7 离线包会被清理，需要重新导入 v8。
+1. 安装 `longmao-tts-snapdragon-1.2.2-debug.apk`。覆盖安装会保留音色库、书架和进度；旧 v6 / v7 离线包会被清理，需要重新导入 v8。
 2. 把 `longmao-tts-snapdragon-pack-v8.zip` 传到设备，打开 App →「离线包」→「导入离线包 (.zip)」。导入时会逐个文件校验大小与 SHA-256；建议预留约 10 GB 可用空间。
 3. 首次导入完成后自动铺示例音色，默认使用 VoxCPM 1.5。旧版本落盘的 `synth_engine=qwen3` 会在升级后一次性迁移为 VoxCPM，之后手动切换会保留。
 4. 「音色」页：导入本地音频（mp3 / m4a / wav / flac / ogg 等）或直接录音（最长 20 秒），可填写名称、参考原文、性别、语言与风格标签。
@@ -49,7 +49,7 @@ v1.2.1 包含两个 APK：服务端（A 设备）负责离线合成与局域网�
 
 ### 客户端（B 设备）
 
-1. 安装 `longmao-tts-client-1.2.1-debug.apk`。客户端不含离线模型，也不提供音色录入、音色管理或引擎切换。
+1. 安装 `longmao-tts-client-1.2.2-debug.apk`。客户端不含离线模型，也不提供音色录入、音色管理或引擎切换。
 2. 在服务端「离线包」页打开「局域网 TTS 共享」，记下地址、端口（默认 18765）与 6 位配对码。
 3. 客户端「连接」页：两台设备连接同一 Wi-Fi 或服务端热点，点「搜索局域网」自动填入地址，或手动填写地址与配对码后点「连接」。首次配对成功后会保存 token，之后可自动重连。
 4. 「朗读」页可直接输入文本（单次最多 2000 字），由服务端流式合成并在本机播放，可停止或保存 WAV。
@@ -167,7 +167,7 @@ app/src/main/java/dev/renakoni/voicebox/…       VoxCPM / Qwen3 设备与 JNI �
 ## 开源许可与合规
 
 - 本项目原创部分以 **MITNC-1.0（MIT + NO CLAUDE）** 发布，许可证全文见 [`LICENSE`](LICENSE)；全部第三方组件、上游版本、本地修改与许可清单见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。VoiceBag / VoiceBox 等第三方组件仍遵循各自上游许可。
-- 对应源代码：应用源码即本仓库，v1.2.1 已推送至 `main` 分支；离线包 `sources/` 内随附 `voxcpm15-runtime-v8-sources.zip` 与 `qwen3-runtime-v7-sources.zip`，`licenses/` 内随附全部许可证与 NOTICE。
+- 对应源代码：应用源码即本仓库，v1.2.2 已推送至 `main` 分支；离线包 `sources/` 内随附 `voxcpm15-runtime-v8-sources.zip` 与 `qwen3-runtime-v7-sources.zip`，`licenses/` 内随附全部许可证与 NOTICE。
 - APK 内 `assets/licenses/` 随包提供 MITNC-1.0 许可证、第三方许可全文与完整第三方声明；服务端「离线包 → 关于与鸣谢」与客户端「连接 → 关于与鸣谢」为统一展示入口：上方为软件名称、作者、开源地址与开源协议，下方按分组列出全部第三方开源模块名称与许可协议。
 - Qualcomm QNN 运行库为专有组件，随离线包保留 Qualcomm 许可与 NOTICE；其再分发授权不再作为公开分发阻断项。审查与整改记录见 [`docs/open-source-compliance-review.md`](docs/open-source-compliance-review.md)。
 
@@ -175,6 +175,7 @@ app/src/main/java/dev/renakoni/voicebox/…       VoxCPM / Qwen3 设备与 JNI �
 
 | 版本 | 日期 | 要点 |
 | --- | --- | --- |
+| v1.2.2 | 2026-12-25 | 修复 VoxCPM 每段开头的无意义首音：参考音频尾补 500ms 静音并裁掉前导静音 |
 | v1.2.1 | 2026-12-25 | 项目协议统一为 MITNC-1.0；新增「关于与鸣谢」页，集中展示软件信息与全部第三方模块名称及协议；去掉 QNN 发布阻断项 |
 | v1.2.0 | 2026-12-25 | 局域网 TTS 共享、独立客户端包、全项目开源合规整改 |
 | v1.1.1 | 2026-12-25 | 默认主引擎切到 VoxCPM 1.5，Qwen3 自动回退 |
