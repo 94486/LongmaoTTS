@@ -166,7 +166,7 @@ app/src/main/java/dev/renakoni/voicebox/…       VoxCPM / Qwen3 设备与 JNI �
 ## 开源许可与合规
 
 - 本项目以 **AGPL-3.0-only** 发布，许可证全文见 [`LICENSE`](LICENSE)；全部第三方组件、上游版本、本地修改与许可清单见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
-- 对应源代码：应用源码即本仓库（发布 v1.2.0 产物时需同步推送对应提交）；离线包 `sources/` 内随附 `voxcpm15-runtime-v8-sources.zip` 与 `qwen3-runtime-v7-sources.zip`，`licenses/` 内随附全部许可证与 NOTICE。
+- 对应源代码：应用源码即本仓库，v1.2.0 已推送至 `main` 分支；离线包 `sources/` 内随附 `voxcpm15-runtime-v8-sources.zip` 与 `qwen3-runtime-v7-sources.zip`，`licenses/` 内随附全部许可证与 NOTICE。
 - APK 内 `assets/licenses/` 随包提供许可全文与完整第三方声明；服务端「离线包 → 关于与许可」与客户端「连接」页各保留一行可点击的许可与源码地址，不把完整清单塞进界面。
 - Qualcomm QNN 运行库为专有组件：公开分发前须确认 Qualcomm AI Stack License 的再分发授权，或改用不含 QNN 的公开离线包。审查与整改记录见 [`docs/open-source-compliance-review.md`](docs/open-source-compliance-review.md)。
 

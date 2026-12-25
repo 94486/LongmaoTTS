@@ -66,8 +66,8 @@
 | --- | --- |
 | APK 资产 | 两端 APK 均含 `assets/licenses/{AGPL-3.0,Apache-2.0,MIT-ONNXRuntime,MIT-ggml,MIT-qwentts}.txt` 与 `THIRD_PARTY_NOTICES.md`（哈希与仓库一致） |
 | 离线包内容 | 含 `licenses/Longmao-AGPL-3.0.txt`、`sources/README.txt`、两份运行时源码 zip（SHA-256 与 `fetch_compliance_sources.ps1` 锁定值一致）、更新后的 `NOTICE.txt`；manifest 75 文件逐项校验 PASS |
-| 真机状态 | T4o 为文档与版面调整，仅完成构建与单测验证；平板当时处于息屏锁屏，**尚未安装到真机复测 S7 版面用例** |
-| 待处理 | v1.2.0 源码提交并推送 GitHub；Qualcomm QNN 再分发授权确认或无 QNN 公开包 |
+| 真机状态 | T4o 双端 APK 已安装到骁龙平板（`versionCode=23 / 1.2.0`）；安装时平板处于息屏锁屏，**S7 版面用例待解锁后复测** |
+| 待处理 | Qualcomm QNN 再分发授权确认或无 QNN 公开包；解锁后复测 S7 |
 
 
 ## 0.4 历史版本：v1.1.1 / v8（T4j，2026-12-25，默认引擎切到 VoxCPM）

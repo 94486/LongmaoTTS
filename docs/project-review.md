@@ -9,7 +9,7 @@
 - **引擎路线**：默认 **VoxCPM 1.5**（44.1 kHz，中英文，需参考原文），**Qwen3-TTS-0.6B** 作为多语种、免原文兜底；缺包、缺原文、音频过短或非中英文文本时自动回退。CosyVoice3 已全面移除，仅维护骁龙方案。
 - **共享与客户端**：同 Wi-Fi / SoftAP + TCP（默认 18765，UDP 发现 18766）；蓝牙 P2 仅规划、未实现。服务端与客户端都以非阻塞方式处理忙请求（立即 `BUSY`，不排队）；客户端沿用服务端当前音色与引擎解析结果。
 - **质量状态**：155 项单元测试通过；离线包 v8 75 文件校验通过；v1.2.0 双端主链路、Bug 修复轮（T4l）与共享非阻塞策略已在真机验证。T4o 的文档、文案与版面优化仅完成构建验证，**尚未真机复测**。
-- **合规状态**：AGPL-3.0-only 与全量第三方鸣谢整改已完成（见 [`open-source-compliance-review.md`](open-source-compliance-review.md)）；公开分发只剩两项阻断：① v1.2.0 源码尚未提交推送到 GitHub；② Qualcomm QNN 再分发授权未确认（或提供无 QNN 包）。
+- **合规状态**：AGPL-3.0-only 与全量第三方鸣谢整改已完成（见 [`open-source-compliance-review.md`](open-source-compliance-review.md)）；v1.2.0 源码已提交并推送至公开仓库 `main`。**公开分发只剩一项阻断**：Qualcomm QNN 再分发授权未确认（需确认授权或提供无 QNN 包）。
 
 ## 文档导航
 
@@ -32,9 +32,9 @@
 
 ## 当前待办
 
-1. 提交并推送 v1.2.0 源码到公开仓库（含删除 `app/libs/sherpa-onnx-2.0.4.aar`），使源码链接与实际版本一致。
-2. 确认 Qualcomm QNN 再分发授权；无法确认时提供不含 QNN 的公开离线包。
-3. 将 T4o 文案与版面改动安装到真机，按 [`device-test-plan.md`](device-test-plan.md)「S7 文档、文案与版面」复测。
+1. 确认 Qualcomm QNN 再分发授权；无法确认时提供不含 QNN 的公开离线包。
+2. 平板解锁后，按 [`device-test-plan.md`](device-test-plan.md)「S7 文档、文案与版面」复测 T4o 的文案与版面改动。
+3. 后续版本继续遵守 AGPL-3.0 义务：每次发布 APK 前同步推送对应源码提交，不创建 Release/Tag。
 
 ---
 ---
