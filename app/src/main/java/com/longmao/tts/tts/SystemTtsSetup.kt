@@ -25,6 +25,16 @@ object SystemTtsSetup {
 
     fun isDefaultEngine(context: Context): Boolean = defaultEngine(context) == context.packageName
 
+    /** 系统默认引擎的可读名称（应用名）；解析失败时才回退为包名。 */
+    fun engineDisplayName(context: Context, packageName: String?): String {
+        val pkg = packageName?.takeIf { it.isNotBlank() } ?: return "未设置"
+        return runCatching {
+            val pm = context.packageManager
+            val info = pm.getApplicationInfo(pkg, 0)
+            pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+        }.getOrNull() ?: pkg
+    }
+
     /** 打开系统「文字转语音输出」设置页，由用户把首选引擎切换为龙猫TTS。 */
     const val ACTION_TTS_SETTINGS = "com.android.settings.TTS_SETTINGS"
 

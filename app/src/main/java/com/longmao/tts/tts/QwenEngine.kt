@@ -2,6 +2,7 @@ package com.longmao.tts.tts
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.system.Os
 import android.util.Log
 import com.longmao.tts.pack.PackManifestParser
@@ -9,6 +10,10 @@ import com.qwen3.android.Engine
 import dev.renakoni.voicebox.model.qwen3.QwenDevices
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class QwenException(message: String) : Exception(message)
 
@@ -31,6 +36,17 @@ class QwenEngine(private val context: Context) {
     @Volatile private var vulkanReady = false
 
     @Volatile var lastLoadMs: Long = 0L
+        private set
+
+    /** 最近一次实际加载中：.so 加载与硬件探测耗时。 */
+    @Volatile var lastLibsMs: Long = 0L
+        private set
+
+    /** 最近一次实际加载中：Engine.open 装载权重与分配 KV 的耗时（含失败尝试）。 */
+    @Volatile var lastOpenMs: Long = 0L
+        private set
+
+    @Volatile var lastOpenAttempts: Int = 0
         private set
 
     /** 当前进程已加载的 runtime 目录 .so 指纹；导入新包后若变化，需重启进程才能加载新运行时。 */
@@ -57,9 +73,12 @@ class QwenEngine(private val context: Context) {
         val codec = File(packRoot, "models/qwen3/${PackManifestParser.QWEN_CODEC_NAME}")
         val runtime = File(packRoot, "runtime")
         if (!talker.isFile || !codec.isFile) {
-            throw QwenException("高质量离线包不完整（缺少模型权重），请重新导入。")
+            throw QwenException("当前离线包缺少 Qwen3 模型权重，请重新导入完整离线包。")
         }
         val start = System.currentTimeMillis()
+        lastLibsMs = 0L
+        lastOpenMs = 0L
+        lastOpenAttempts = 0
         try {
             ensureLibsLocked(runtime)
         } catch (e: QwenException) {
@@ -67,21 +86,26 @@ class QwenEngine(private val context: Context) {
         } catch (e: Throwable) {
             throw QwenException("Qwen3 运行时加载失败：${e.message ?: e.javaClass.simpleName}")
         }
+        lastLibsMs = System.currentTimeMillis() - start
+        val openStart = System.currentTimeMillis()
         val talkerPath = talker.absolutePath.toByteArray(Charsets.UTF_8)
         val codecPath = codec.absolutePath.toByteArray(Charsets.UTF_8)
         val cpu = "CPU".toByteArray(Charsets.UTF_8)
         var lastErr: String? = null
         for (dev in codecDeviceCandidates()) {
+            lastOpenAttempts += 1
             try {
                 val h = Engine.open(talkerPath, codecPath, cpu, dev.toByteArray(Charsets.UTF_8))
                 if (h != 0L) {
                     handle = h
                     loadedKey = key
                     backend = labelFor(dev)
+                    lastOpenMs = System.currentTimeMillis() - openStart
                     lastLoadMs = System.currentTimeMillis() - start
                     Log.i(
                         TAG,
-                        "Qwen3 ready in ${lastLoadMs} ms: backend='$backend' device='$dev' " +
+                        "Qwen3 ready in ${lastLoadMs} ms: libs=${lastLibsMs} ms open=${lastOpenMs} ms " +
+                            "attempts=$lastOpenAttempts backend='$backend' device='$dev' " +
                             "vulkan=$vulkanReady htp=$htpReady int8=$libInt8"
                     )
                     return
@@ -92,6 +116,7 @@ class QwenEngine(private val context: Context) {
                 Log.w(TAG, "Qwen3 open failed for codec device '$dev': $lastErr")
             }
         }
+        lastOpenMs = System.currentTimeMillis() - openStart
         throw QwenException("Qwen3 模型加载失败：${lastErr ?: "未知错误"}")
     }
 
@@ -100,7 +125,7 @@ class QwenEngine(private val context: Context) {
         val cpuFeatures = File(runtime, "libqwen3_cpu_features.so")
         val checkpoint = File(runtime, "libqwen3_checkpoint.so")
         if (!checkpoint.isFile || !cpuFeatures.isFile) {
-            throw QwenException("高质量离线包缺少运行时组件，请重新导入。")
+            throw QwenException("当前离线包缺少 Qwen3 运行时组件，请重新导入完整离线包。")
         }
         System.load(cpuFeatures.absolutePath)
         val accelDir = File(runtime, "accelerated")
@@ -183,7 +208,7 @@ class QwenEngine(private val context: Context) {
             Log.i(TAG, "Qwen codec device candidates=${codecDeviceCandidates()}")
         } else {
             if (!cpuJni.isFile) {
-                throw QwenException("高质量离线包缺少 CPU 运行时组件，请重新导入。")
+                throw QwenException("当前离线包缺少 Qwen3 的 CPU 运行时组件，请重新导入完整离线包。")
             }
             val reason = when {
                 Build.VERSION.SDK_INT < 31 -> "sdk=${Build.VERSION.SDK_INT}<31"
@@ -263,10 +288,16 @@ class QwenEngine(private val context: Context) {
         if (h == 0L) throw QwenException("Qwen3 模型尚未加载")
         val chunks = ArrayList<FloatArray>()
         var total = 0
+        // 看门狗：原生侧在 Talker 每个 AR 步（约 50–80 ms）轮询 isCancelled；若 CodecDecode/加载等
+        // 阶段长时间没有新 PCM，标记超时后 Sink 返回 false 让原生在下一个可取消点停下，避免无限等待。
+        val timedOut = AtomicBoolean(false)
+        val lastPcmAt = AtomicLong(SystemClock.elapsedRealtime())
+        val watchdogDone = CountDownLatch(1)
         val sink = object : Engine.Sink {
             override fun receive(pcm: FloatArray): Boolean {
-                if (cancelled()) return false
+                if (timedOut.get() || cancelled()) return false
                 if (pcm.isNotEmpty()) {
+                    lastPcmAt.set(SystemClock.elapsedRealtime())
                     val copy = pcm.copyOf()
                     synchronized(chunks) {
                         chunks.add(copy)
@@ -283,7 +314,24 @@ class QwenEngine(private val context: Context) {
                 return true
             }
 
-            override fun isCancelled(): Boolean = cancelled()
+            override fun isCancelled(): Boolean = timedOut.get() || cancelled()
+        }
+        val watchdog = Thread({
+            try {
+                while (!watchdogDone.await(WATCHDOG_POLL_MS, TimeUnit.MILLISECONDS)) {
+                    val idleMs = SystemClock.elapsedRealtime() - lastPcmAt.get()
+                    if (idleMs >= PCM_STALL_TIMEOUT_MS) {
+                        if (timedOut.compareAndSet(false, true)) {
+                            Log.w(TAG, "Qwen3 连续 ${idleMs}ms 无 PCM 输出（阈值 ${PCM_STALL_TIMEOUT_MS}ms），请求原生中止")
+                        }
+                        return@Thread
+                    }
+                }
+            } catch (_: InterruptedException) {
+            }
+        }, "LongmaoQwenWatchdog").apply {
+            isDaemon = true
+            start()
         }
         val ok = try {
             Engine.synthesizeConfigured(
@@ -298,8 +346,21 @@ class QwenEngine(private val context: Context) {
                 opts.maxNewTokens, opts.seed, sink
             )
         } catch (e: Throwable) {
+            if (timedOut.get()) {
+                throw QwenException("Qwen3 超过 ${PCM_STALL_TIMEOUT_MS / 1000} 秒无音频输出，已中止，请重试。")
+            }
             if (cancelled()) return FloatArray(0)
             throw QwenException("Qwen3 合成失败：${e.message ?: e.javaClass.simpleName}")
+        } finally {
+            watchdogDone.countDown()
+            try {
+                watchdog.join(2000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        if (timedOut.get()) {
+            throw QwenException("Qwen3 超过 ${PCM_STALL_TIMEOUT_MS / 1000} 秒无音频输出，已中止，请重试。")
         }
         if (cancelled()) return FloatArray(0)
         if (!ok) throw QwenException("Qwen3 合成未返回音频")
@@ -336,6 +397,10 @@ class QwenEngine(private val context: Context) {
     companion object {
         private const val TAG = "LongmaoQwen"
         const val SAMPLE_RATE = 24000
+
+        /** 连续无 PCM 输出阈值：覆盖冷态首音（约 6–15 秒）及 CodecDecode 抖动（最长实测约 9 秒）。 */
+        const val PCM_STALL_TIMEOUT_MS = 30_000L
+        private const val WATCHDOG_POLL_MS = 100L
 
         val isSupportedAbi: Boolean
             get() = Build.SUPPORTED_ABIS.any { it == "arm64-v8a" }

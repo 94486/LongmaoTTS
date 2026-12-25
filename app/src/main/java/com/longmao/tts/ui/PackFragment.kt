@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.longmao.tts.App
 import com.longmao.tts.BuildConfig
@@ -22,8 +21,12 @@ import com.longmao.tts.core.Fmt
 import com.longmao.tts.core.Plan
 import com.longmao.tts.databinding.FragmentPackBinding
 import com.longmao.tts.pack.PackManager
+import com.longmao.tts.share.ShareBus
+import com.longmao.tts.share.SharePrefs
+import com.longmao.tts.share.ShareService
 import com.longmao.tts.tts.QwenEngine
 import com.longmao.tts.tts.SystemTtsSetup
+import com.longmao.tts.tts.VoxEngine
 import com.longmao.tts.voice.VoiceCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -32,7 +35,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 
-/** 离线包页：统一包（ZipVoice + Qwen3）；一次导入、校验、移除与运行设置。 */
+/** 离线包页：统一包（VoxCPM 1.5 + Qwen3）；一次导入、校验、移除与运行说明。 */
 class PackFragment : Fragment() {
 
     private var _binding: FragmentPackBinding? = null
@@ -43,12 +46,15 @@ class PackFragment : Fragment() {
 
     private var importing = false
     private var verifying = false
-    private var updatingChips = false
     private var importJob: Job? = null
     private var verifyJob: Job? = null
     private var systemTts: TextToSpeech? = null
     private var systemTtsTesting = false
     private var systemTestToken = 0
+    private var updatingShareSwitch = false
+    private var shareAutoStarting = false
+    private var shareListenerAttached = false
+    private val shareListener: () -> Unit = { main.post { refreshShareCard() } }
 
     private val packPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) startImport(uri)
@@ -63,13 +69,11 @@ class PackFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         binding.planChipPack.text = Plan.displayName
         binding.tvPackRecommend.text = "对应离线包：${Plan.packFileName}"
-        binding.tvAboutPack.text = aboutPackText()
         binding.tvAbout.text = buildString {
-            append("龙猫TTS ${BuildConfig.VERSION_NAME} · ${Plan.displayName}\n")
-            append("引擎：ZipVoice-Distill（ONNX Runtime CPU）+ Qwen3-TTS-0.6B（ggml 运行时）\n")
-            append("Qwen3 模型来源：Qwen3-TTS-0.6B Base Q4_K_M · 运行时组件：qwentts / ggml（MIT）、Qwen3-TTS（Apache-2.0）\n")
-            append("系统朗读：可在系统「文字转语音输出」中首选本应用，其它应用通过系统 TTS 调用（需先导入离线包并准备可用音色）。\n")
-            append("作者：略懂的大龙猫")
+            append("龙猫TTS ${BuildConfig.VERSION_NAME} · ${Plan.displayName} · 作者：略懂的大龙猫\n")
+            append("离线包只存放模型与运行时，APK 只包含界面和调用层。\n")
+            append("模型：VoxCPM 1.5（默认）· Qwen3-TTS-0.6B，均为 Apache-2.0。\n")
+            append("开源许可：AGPL-3.0-only · 源码与第三方声明：https://github.com/94486/LongmaoTTS")
         }
 
         binding.btnPackImport.setOnClickListener { launchPicker() }
@@ -77,25 +81,47 @@ class PackFragment : Fragment() {
         binding.btnPackRemove.setOnClickListener { confirmRemove() }
         binding.btnSystemTtsSettings.setOnClickListener { openSystemTtsSettings() }
         binding.btnSystemTtsTest.setOnClickListener { testSystemTts() }
-        refreshSystemTtsCard()
-
-        binding.chipThreads.setOnCheckedStateChangeListener { _, ids ->
-            if (updatingChips) return@setOnCheckedStateChangeListener
-            val id = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            val n = binding.chipThreads.findViewById<View>(id)?.tag as? Int ?: return@setOnCheckedStateChangeListener
-            if (n > 0) {
-                graph.prefs.setThreadCount(n)
-                updateRuntimeNote(n)
-                Ui.toast(view, "已切换为 $n 线程，下次极速档合成自动生效")
+        binding.switchShareService.setOnCheckedChangeListener { _, checked ->
+            if (updatingShareSwitch) return@setOnCheckedChangeListener
+            val ctx = context?.applicationContext ?: return@setOnCheckedChangeListener
+            if (checked) {
+                SharePrefs(ctx).enabled = true
+                ShareService.start(ctx)
+                main.postDelayed({ refreshShareCard() }, 350)
+            } else {
+                ShareService.stop(ctx)
+                main.postDelayed({ refreshShareCard() }, 250)
             }
         }
-
+        binding.btnShareResetCode.setOnClickListener { confirmResetShareCode() }
+        binding.btnShareDisconnect.setOnClickListener {
+            graph.shareServer.disconnectClient()
+            Ui.toast(context?.applicationContext, "已断开当前连接的设备")
+            refreshShareCard()
+        }
+        refreshSystemTtsCard()
+        refreshShareCard()
         refresh()
     }
 
     override fun onResume() {
         super.onResume()
-        if (_binding != null) refreshSystemTtsCard()
+        if (_binding != null) {
+            refreshSystemTtsCard()
+            refreshShareCard()
+            if (!shareListenerAttached) {
+                ShareBus.addListener(shareListener)
+                shareListenerAttached = true
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (shareListenerAttached) {
+            ShareBus.removeListener(shareListener)
+            shareListenerAttached = false
+        }
     }
 
     override fun onHiddenChanged(hidden: Boolean) {
@@ -103,18 +129,104 @@ class PackFragment : Fragment() {
         if (!hidden && !importing && !verifying) {
             refresh()
             refreshSystemTtsCard()
+            refreshShareCard()
+        }
+        if (hidden && shareListenerAttached) {
+            ShareBus.removeListener(shareListener)
+            shareListenerAttached = false
+        } else if (!hidden && isResumed && !shareListenerAttached) {
+            ShareBus.addListener(shareListener)
+            shareListenerAttached = true
+        }
+    }
+
+    private fun confirmResetShareCode() {
+        val ctx = context?.applicationContext ?: return
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle("重置配对码？")
+            .setMessage("重置后会生成新的 6 位配对码，并断开已配对设备；对方需要重新输入新配对码。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("重置") { _, _ ->
+                val code = SharePrefs(ctx).rotatePairCode()
+                graph.shareServer.disconnectClient()
+                Ui.toast(ctx, "新配对码：$code")
+                refreshShareCard()
+            }
+            .show()
+    }
+
+    private fun refreshShareCard() {
+        val b = _binding ?: return
+        val ctx = context?.applicationContext ?: return
+        val status = graph.shareServer.status()
+        val sPrefs = SharePrefs(ctx)
+        val running = status.running
+        if (!running && sPrefs.enabled && !shareAutoStarting) {
+            // 进程被杀后服务未在跑但用户之前开着共享：自动拉起一次前台服务
+            shareAutoStarting = true
+            ShareService.start(ctx)
+            main.postDelayed({
+                shareAutoStarting = false
+                refreshShareCard()
+            }, 600)
+        }
+        updatingShareSwitch = true
+        b.switchShareService.isChecked = running
+        updatingShareSwitch = false
+        val badge = when {
+            !running -> "未开启"
+            status.serving -> "服务中"
+            status.clientConnected -> "已连接"
+            else -> "运行中"
+        }
+        Ui.bindBadge(b.tvShareBadge, badge, running)
+        b.btnShareDisconnect.isEnabled = status.clientConnected
+        b.tvShareAddress.text = if (status.addresses.isEmpty()) {
+            "地址：尚未连接局域网（请先连接 Wi-Fi 或开启热点）"
+        } else {
+            "地址：" + status.addresses.joinToString(" / ") { "$it:${status.port}" } +
+                if (status.addresses.size > 1) "（客户端任选其一）" else ""
+        }
+        b.tvShareCode.text = buildString {
+            append("配对码：${status.pairCode}")
+            if (status.clientConnected) {
+                append("  · 已连接设备：${status.clientName ?: "客户端"}")
+            } else if (status.clientPaired) {
+                append("  · 已配对：${status.clientName ?: "客户端"}（可直接自动重连）")
+            }
+        }
+        b.tvShareStatus.text = buildString {
+            if (!running) {
+                append("共享服务未开启。开启后，另一台安装「龙猫TTS 客户端」的设备可通过局域网使用本机朗读。")
+                if (!status.lastError.isNullOrBlank()) append("\n上次启动失败：${status.lastError}")
+            } else {
+                if (status.clientConnected) {
+                    append("已连接：${status.clientName ?: "客户端"} · ")
+                    append(if (status.serving) "正在朗读。" else "空闲。")
+                } else {
+                    append("共享服务已开启，等待客户端连接。")
+                }
+                val voice = status.activeVoiceName ?: graph.prefs.activeVoiceId?.let { graph.voiceStore.get(it)?.name }
+                if (voice.isNullOrBlank()) {
+                    append("\n当前没有可用音色，请先在「音色」页选择。")
+                } else {
+                    append("\n当前服务音色：$voice")
+                    status.activeEngineLabel?.let { append("（$it）") }
+                    append("。")
+                }
+            }
         }
     }
 
     private fun usableSystemVoiceCount(): Int {
         val pack = graph.packManager.installed() ?: return 0
-        val zipOk = pack.hasZipVoice
+        val voxOk = pack.hasVox && VoxEngine.isRuntimeSupported()
         val qwenOk = pack.hasQwen
-        if (!zipOk && !qwenOk) return 0
+        if (!voxOk && !qwenOk) return 0
         val store = graph.voiceStore
         return store.list().count { p ->
             store.hasAudio(p) && (
-                (zipOk && VoiceCompat.isUsableFor(VoiceCompat.ENGINE_ZIPVOICE, true, p.durationMs, p.promptText)) ||
+                (voxOk && VoiceCompat.isUsableFor(VoiceCompat.ENGINE_VOXCPM, true, p.durationMs, p.promptText)) ||
                     (qwenOk && VoiceCompat.isUsableFor(VoiceCompat.ENGINE_QWEN3, true, p.durationMs, p.promptText))
                 )
         }
@@ -144,7 +256,8 @@ class PackFragment : Fragment() {
             if (isDefault) {
                 append("✓ 当前是系统默认 TTS 引擎，其它应用可直接调用。\n")
             } else {
-                append("当前系统默认引擎：${defaultEngine ?: "未设置"}；点「系统 TTS 设置」把首选引擎改为「$ownName」。\n")
+                append("当前系统默认：${SystemTtsSetup.engineDisplayName(ctx, defaultEngine)}\n")
+                append("点「系统 TTS 设置」可把首选引擎改为「$ownName」。\n")
             }
             when {
                 pack == null -> append("尚未导入离线包，系统 TTS 暂无可用音色。")
@@ -182,7 +295,8 @@ class PackFragment : Fragment() {
                 main.post {
                     if (token != systemTestToken) return@post
                     if (status != TextToSpeech.SUCCESS) {
-                        finishSystemTtsTest("无法绑定龙猫TTS 系统引擎（错误码 $status）", true)
+                        Log.w(TAG, "bind system TTS failed: $status")
+                        finishSystemTtsTest("无法启动系统朗读，请确认系统 TTS 服务可用", true)
                         return@post
                     }
                     val ready = systemTts ?: return@post
@@ -211,7 +325,10 @@ class PackFragment : Fragment() {
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
                             main.post {
-                                if (token == systemTestToken) finishSystemTtsTest("系统朗读失败（错误码 $errorCode）", true)
+                                if (token == systemTestToken) {
+                                    Log.w(TAG, "system TTS test failed: $errorCode")
+                                    finishSystemTtsTest("系统朗读失败（音频服务异常，请稍后重试）", true)
+                                }
                             }
                         }
                     })
@@ -260,16 +377,9 @@ class PackFragment : Fragment() {
         }
     }
 
-    private fun aboutPackText(): String {
-        return "· APK 只带合成引擎，模型全部放在离线包里，安装包约 20 MB。\n" +
-            "· 骁龙统一包同时包含极速档（ZipVoice-Distill）与高质量档（Qwen3-TTS-0.6B），导入一次即可在合成页切换两个引擎。\n" +
-            "· 离线包只支持骁龙方案，导入时会校验方案与文件内容。导入需预留约 3 GB 可用空间（含临时 zip 与解压）。\n" +
-            "· 校验规则：清单格式 → 文件数量与路径 → 大小 → 逐文件 SHA-256 → 原子替换；任一步失败都不会改动现有模型。"
-    }
-
     private fun engineLabel(id: String): String = when (id) {
-        "zipvoice" -> "ZipVoice 极速档"
-        "qwen3" -> "Qwen3 高质量档"
+        "voxcpm" -> "VoxCPM 1.5"
+        "qwen3" -> "Qwen3-TTS-0.6B"
         else -> id
     }
 
@@ -311,11 +421,12 @@ class PackFragment : Fragment() {
                 is PackManager.ImportOutcome.Success -> {
                     val pack = outcome.pack
                     val runtimeRestartNeeded = withContext(Dispatchers.IO) {
-                        val loadedBefore = graph.qwenEngine.loadedRuntimeSignature
+                        val qwenLoadedBefore = graph.qwenEngine.loadedRuntimeSignature
+                        val voxLoadedBefore = graph.voxEngine.loadedRuntimeSignature
                         // 模型目录已替换，释放两个引擎的旧句柄，下次合成用新文件重新加载
-                        graph.engine.release()
+                        graph.voxEngine.release()
                         graph.qwenEngine.release()
-                        if (pack.hasZipVoice) {
+                        if (pack.hasVox) {
                             graph.voiceStore.provisionDemoIfNeeded(
                                 pack.rootDir,
                                 pack.manifest.version,
@@ -324,38 +435,37 @@ class PackFragment : Fragment() {
                                 graph.prefs.demoSeededPackVersion = pack.manifest.version
                             }
                         }
-                        // 进程内已加载的 .so 无法卸载；运行时内容变化时新包要重启 App 才真正生效
-                        val loadedAfter = if (pack.hasQwen) {
-                            QwenEngine.runtimeSignature(File(pack.rootDir, "runtime"))
-                        } else {
-                            ""
-                        }
-                        loadedBefore != null && loadedAfter.isNotEmpty() && loadedBefore != loadedAfter
+                        // 进程内已加载的 .so 无法卸载；任一运行时内容变化时新包要重启 App 才真正生效
+                        val qwenChanged = qwenLoadedBefore != null &&
+                            qwenLoadedBefore != QwenEngine.runtimeSignature(File(pack.rootDir, "runtime"))
+                        val voxChanged = voxLoadedBefore != null &&
+                            voxLoadedBefore != QwenEngine.runtimeSignature(File(pack.rootDir, "runtime/voxcpm"))
+                        qwenChanged || voxChanged
                     }
                     val store = graph.voiceStore
                     val active = graph.prefs.activeVoiceId?.let { store.get(it) }
+                    val voxSupported = pack.hasVox && VoxEngine.isRuntimeSupported()
                     val qwenSupported = pack.hasQwen
                     if (active == null || !store.hasAudio(active) ||
-                        !VoiceCompat.isUsableForInstalled(pack.hasZipVoice, qwenSupported, true, active.durationMs, active.promptText)
+                        !VoiceCompat.isUsableForInstalled(voxSupported, qwenSupported, true, active.durationMs, active.promptText)
                     ) {
                         val usable = store.list().firstOrNull {
                             store.hasAudio(it) &&
-                                VoiceCompat.isUsableForInstalled(pack.hasZipVoice, qwenSupported, true, it.durationMs, it.promptText)
+                                VoiceCompat.isUsableForInstalled(voxSupported, qwenSupported, true, it.durationMs, it.promptText)
                         }
                         if (usable != null) graph.prefs.activeVoiceId = usable.id
                     }
-                    // 缺少某个引擎时修正当前选择的引擎
-                    if (!qwenSupported) {
-                        graph.prefs.synthEngine = VoiceCompat.ENGINE_ZIPVOICE
-                    } else if (!pack.hasZipVoice) {
+                    // 新包总是双引擎；设备跑不了 VoxCPM 时切到 Qwen3，其余保留用户已选引擎（首次导入默认 VoxCPM）
+                    if (!voxSupported && qwenSupported) {
                         graph.prefs.synthEngine = VoiceCompat.ENGINE_QWEN3
                     }
                     val main2 = activity as? MainActivity
                     val backToStudio = main2?.consumeReturnToStudio() == true
                     if (_binding != null) refresh()
-                    val msg = when {
-                        pack.manifest.isFull -> "离线包已导入：极速档与高质量档都可以用了"
-                        else -> "旧版单档离线包已导入（仅${if (pack.hasQwen) "高质量档" else "极速档"}）"
+                    val msg = if (graph.prefs.synthEngine == VoiceCompat.ENGINE_VOXCPM) {
+                        "离线包已导入：当前默认使用 VoxCPM 1.5，可在合成页切换 Qwen3"
+                    } else {
+                        "离线包已导入：当前默认使用 Qwen3，可在合成页切换 VoxCPM"
                     }
                     val ctx = context
                     if (ctx != null) Ui.toast(ctx, msg)
@@ -445,7 +555,7 @@ class PackFragment : Fragment() {
             .setPositiveButton("移除") { _, _ ->
                 lifecycleScope.launch {
                     withContext(Dispatchers.IO) {
-                        graph.engine.release()
+                        graph.voxEngine.release()
                         graph.qwenEngine.release()
                         graph.packManager.uninstall()
                     }
@@ -458,33 +568,18 @@ class PackFragment : Fragment() {
             .show()
     }
 
-    private fun updateRuntimeNote(threads: Int) {
+    private fun refreshRuntimeSection() {
         val b = _binding ?: return
+        val hasVox = graph.packManager.installed()?.hasVox == true && VoxEngine.isRuntimeSupported()
+        Ui.visible(b.cardRuntime, !importing && hasVox)
+        if (!hasVox) return
+        val qwenState = if (graph.qwenEngine.isLoaded) graph.qwenEngine.accelerationSummary() else "尚未加载"
+        val voxState = if (graph.voxEngine.isLoaded) graph.voxEngine.backend else "尚未加载（首次合成时探测 HTP / OpenCL）"
         b.tvRuntimeNote.text = buildString {
-            append("极速档 $threads 线程（${Plan.displayName}默认 ${Plan.defaultThreads} 线程）。\n")
-            append(Plan.backendSummary)
-            append("\nQwen3 高质量档的线程与加速方式由运行时自动决定；切换引擎时自动释放另一方内存。\n")
-            append(Plan.threadHint)
+            append("Qwen3：$qwenState\n")
+            append("VoxCPM：$voxState\n")
+            append("切换引擎时会先释放另一引擎占用的内存；VoxCPM 首次启用 HTP 需编译一次计算图，缓存保存在应用私有目录。")
         }
-    }
-
-    private fun bindThreadChips(current: Int) {
-        val b = _binding ?: return
-        val chips = listOf(b.chipT2, b.chipT4, b.chipT6, b.chipT8)
-        val options = Plan.threadOptions
-        updatingChips = true
-        chips.forEachIndexed { index, chip ->
-            val n = options.getOrNull(index)
-            if (n == null) {
-                chip.visibility = View.GONE
-            } else {
-                chip.visibility = View.VISIBLE
-                chip.tag = n
-                chip.text = "$n 线程"
-                chip.isChecked = current == n
-            }
-        }
-        updatingChips = false
     }
 
     private fun refresh() {
@@ -495,13 +590,11 @@ class PackFragment : Fragment() {
 
         if (pack != null) {
             Ui.bindBadge(b.tvPackBadge, "已就绪", true)
-            b.tvPackTitle.text = when {
-                pack.manifest.isFull -> "完整离线包 · 极速档 + 高质量档"
-                else -> "离线包 · 仅${if (pack.hasQwen) "高质量档" else "极速档"}（旧版单档）"
-            }
-            b.tvPackDesc.text = when {
-                pack.manifest.isFull -> "已校验并启用 · 合成页可在「极速 · ZipVoice」与「高质量 · Qwen3」之间切换。"
-                else -> "这是旧版单档离线包，只含${if (pack.hasQwen) "高质量档" else "极速档"}；导入新版完整包 ${Plan.packFileName} 后两个引擎都可使用。"
+            b.tvPackTitle.text = "完整离线包 · VoxCPM 1.5 + Qwen3"
+            b.tvPackDesc.text = if (graph.prefs.synthEngine == VoiceCompat.ENGINE_VOXCPM) {
+                "已校验并启用 · 当前主引擎为 VoxCPM 1.5，可在「合成」页切换到 Qwen3-TTS-0.6B。"
+            } else {
+                "已校验并启用 · 当前主引擎为 Qwen3-TTS-0.6B，可在「合成」页切换到 VoxCPM 1.5。"
             }
             b.tvPackDetail.text = buildString {
                 val engines = pack.manifest.engines.joinToString(" + ") { engineLabel(it) }
@@ -519,8 +612,8 @@ class PackFragment : Fragment() {
             Ui.visible(b.btnPackRemove, true)
         } else {
             Ui.bindBadge(b.tvPackBadge, "未安装", false)
-            b.tvPackTitle.text = "完整离线包 · 极速档 + 高质量档"
-            b.tvPackDesc.text = "约 1.28 GB 压缩包 · 解压约 1.4 GB · 同时含极速档 ZipVoice-Distill 与高质量档 Qwen3-TTS-0.6B，导入后可在合成页自由切换。"
+            b.tvPackTitle.text = "完整离线包 · VoxCPM 1.5 + Qwen3"
+            b.tvPackDesc.text = "约 2.2 GB（解压约 2.6 GB），包含 VoxCPM 1.5（默认）与 Qwen3-TTS-0.6B。\n导入时逐个校验文件，失败不会改动现有模型；建议预留约 10 GB 空间。"
             Ui.visible(b.tvPackDetail, false)
             b.btnPackImport.text = "导入离线包 (.zip)"
             Ui.visible(b.btnPackVerify, false)
@@ -528,15 +621,7 @@ class PackFragment : Fragment() {
         }
         b.btnPackImport.isEnabled = !importing && !verifying
 
-        val hasZip = pack?.hasZipVoice == true
-        Ui.visible(b.cardRuntime, !importing && hasZip)
-        if (hasZip) {
-            val saved = graph.prefs.threadCount(Plan.defaultThreads)
-            val current = Plan.normalizeThreads(saved)
-            if (current != saved) graph.prefs.setThreadCount(current)
-            bindThreadChips(current)
-            updateRuntimeNote(current)
-        }
+        refreshRuntimeSection()
 
         val warn = Plan.socMismatchWarning()
         Ui.visible(b.cardSocWarn, warn != null)

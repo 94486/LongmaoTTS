@@ -239,7 +239,7 @@ class RecordSheet : BottomSheetDialogFragment() {
         b.btnRecScript.isEnabled = !locked
         b.btnRecScript.alpha = if (locked) 0.4f else 1f
         b.tvRecHint.text = when (s) {
-            State.IDLE -> "点「开始录音」，照着上面的文字自然朗读 3–10 秒。建议在安静环境、离麦克风一拳左右。"
+            State.IDLE -> "点「开始录音」，照着上面的文字朗读 3–10 秒。建议在安静环境、离麦克风一拳左右。"
             State.RECORDING -> "正在录音，读完上面的文字后点「停止录音」（最多 20 秒）。"
             State.DONE -> "听一下效果，满意就点「使用这段」；不满意可以重录。"
         }

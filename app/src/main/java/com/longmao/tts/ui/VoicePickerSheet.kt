@@ -23,7 +23,7 @@ class VoicePickerSheet : BottomSheetDialogFragment() {
     private val graph get() = (requireActivity().application as App).graph
 
     private fun engineId(): String =
-        arguments?.getString(ARG_ENGINE)?.takeIf { it == VoiceCompat.ENGINE_QWEN3 } ?: VoiceCompat.ENGINE_ZIPVOICE
+        arguments?.getString(ARG_ENGINE)?.takeIf { it == VoiceCompat.ENGINE_QWEN3 } ?: VoiceCompat.ENGINE_VOXCPM
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = SheetVoicePickerBinding.inflate(inflater, container, false)
@@ -66,10 +66,11 @@ class VoicePickerSheet : BottomSheetDialogFragment() {
                 }
                 parentFragmentManager.setFragmentResult(SheetKeys.REQ_VOICE_PICK, b)
                 if (!usable) {
-                    val msg = if (VoiceCompat.badgeTextFor(engine, hasAudio, v.durationMs, v.promptText) == "音频太短") {
-                        "「${v.name}」音频太短，去换一段 3–10 秒的"
-                    } else {
-                        "「${v.name}」还缺可用音频，去补充一下"
+                    val badge = VoiceCompat.badgeTextFor(engine, hasAudio, v.durationMs, v.promptText)
+                    val msg = when (badge) {
+                        "音频太短" -> "「${v.name}」音频太短，去换一段 3–10 秒的"
+                        "待补原文" -> "「${v.name}」还缺参考原文，VoxCPM 需要这段音频的逐字原文"
+                        else -> "「${v.name}」还缺可用音频，去补充一下"
                     }
                     Ui.toast(view, msg)
                 }

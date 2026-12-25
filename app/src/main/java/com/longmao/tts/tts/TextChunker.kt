@@ -104,7 +104,7 @@ object TextChunker {
      *   （不跨原块边界，段落不会被粘回同一块），以缩短首音等待；
      * - 整段能放进一个 maxChars 块但包含多个完整句子、且长度超过 firstMaxChars 时，同样在第一句后断开
      *   （例如默认示例 45 字两句），让短文本也能边生成边播；停顿按句末处理；
-     * - 不在句子内部（逗号或无标点硬切处）拆首块——ZipVoice 等克隆模型按块独立合成，句中硬切会破坏韵律和音质。
+     * - 不在句子内部（逗号或无标点硬切处）拆首块——VoxCPM / Qwen3 等克隆模型按块独立合成，句中硬切会破坏韵律和音质。
      * 单句或首句超长时保持 splitDetailed(maxChars) 的分段。
      */
     fun splitStreaming(
@@ -138,6 +138,278 @@ object TextChunker {
         }
         out.addAll(normal.drop(1))
         return out
+    }
+
+    /**
+     * VoxCPM 专用分块：按「短句 / 逗号级子句」碎片在整个段落内贪心打包到 maxChars。
+     * 与 [splitDetailed] 的差别：不会因为某一句放不下就把前面只装了一句的块提前封口，
+     * 也不会把超长句拆出的子块单独成块——每个块都尽量装满，减少原生侧每个分段都要重复的
+     * prompt 预填充与 Flow 前缀计算（固定开销约数秒/段），同时块内仍保持语义完整、在标点处断开。
+     * 段落（换行）仍是硬边界，不跨段合并。
+     */
+    fun splitPackedDetailed(text: String, maxChars: Int = 64): List<SpeechChunk> {
+        val norm = normalize(text)
+        if (norm.isEmpty()) return emptyList()
+        val limit = maxChars.coerceAtLeast(16)
+        val out = ArrayList<SpeechChunk>()
+        var first = true
+        for (paragraph in norm.split('\n')) {
+            val p = paragraph.trim()
+            if (p.isEmpty()) continue
+            val fragments = ArrayList<String>()
+            for (sentence in splitSentences(p)) {
+                val s = sentence.trim()
+                if (s.isEmpty()) continue
+                // 即使整句能装下也先拆到逗号级子句，才能在「整句 + 下句前半」之间重新配平，避免 17+64+19 这种原生三段
+                val clauses = splitClauses(s)
+                if (clauses.size <= 1 && s.length > limit) {
+                    fragments.addAll(hardSplit(s, limit))
+                } else {
+                    for (clause in clauses) {
+                        val c = clause.trim()
+                        if (c.isEmpty()) continue
+                        if (c.length <= limit) fragments.add(c) else fragments.addAll(hardSplit(c, limit))
+                    }
+                }
+            }
+            val packed = mergePieces(fragments, limit).toMutableList()
+            // 末尾过短（<= 12 字且并后不超过 72 字）时并回上一块，避免超短尾块单独触发一次昂贵的原生分段
+            if (packed.size >= 2) {
+                val tail = packed.last()
+                val prev = packed[packed.size - 2]
+                if (tail.length <= 12 && prev.length + tail.length <= 72) {
+                    packed[packed.size - 2] = prev + separator(prev.last(), tail.first()) + tail
+                    packed.removeAt(packed.size - 1)
+                }
+            }
+            for (i in packed.indices) {
+                val boundary = when {
+                    first -> SpeechBoundary.NONE
+                    i == 0 -> SpeechBoundary.PARAGRAPH
+                    else -> boundaryAfter(packed[i - 1])
+                }
+                out.add(SpeechChunk(packed[i], boundary))
+                first = false
+            }
+        }
+        return out
+    }
+    /**
+     * Qwen3 专用均衡打包：
+     * - 允许把相邻短段落/短句拼进同一块，避免对话体、多段长文产生大量 5–15 字的超短块；
+     * - 先确定最少块数 n = ceil(总字数 / maxChars)，再把语义片段按近似均分的目标长度 target = ceil(总字数 / n)
+     *   贪心打包；相同块数下让每块尽量等长，降低 Qwen3 CPU Talker 块内自回归尾段成本与短尾块开销；
+     * - 块内按句/逗号片段边界断句，段落之间即使没有标点也会补一个停顿分隔，不改变可朗读内容。
+     */
+    fun splitQwenDetailed(text: String, maxChars: Int = 96): List<SpeechChunk> {
+        val norm = normalize(text)
+        if (norm.isEmpty()) return emptyList()
+        val limit = maxChars.coerceAtLeast(16)
+        val pieces = ArrayList<QwenPiece>()
+        var paragraphIndex = 0
+        for (paragraph in norm.split('\n')) {
+            val p = paragraph.trim()
+            if (p.isEmpty()) continue
+            val sub = splitQwenPieces(p, paragraphIndex, limit)
+            if (sub.isNotEmpty()) {
+                pieces.addAll(sub)
+                paragraphIndex++
+            }
+        }
+        return packQwenPieces(pieces, limit).map { SpeechChunk(it.text, it.boundaryBefore) }
+    }
+
+    /** Qwen3 打包前的语义片段，start/end 为输入文本内偏移；pack 后 textStart/textEnd 指向打包块内偏移。 */
+    data class QwenPiece(
+        val text: String,
+        val start: Int,
+        val end: Int,
+        val paragraphIndex: Int = 0,
+        val paragraphStart: Boolean = false,
+        val textStart: Int = 0,
+        val textEnd: Int = 0
+    )
+
+    data class QwenPackedChunk(
+        val text: String,
+        val boundaryBefore: SpeechBoundary,
+        val pieces: List<QwenPiece>
+    )
+
+    /**
+     * 把一段文本拆成 Qwen3 可重排的语义片段（句→逗号子句→硬切），并保留每个片段在 paragraph 内的原始偏移。
+     * 纯标点/无发音内容片段会跳过，不单独占一个合成块。
+     */
+    fun splitQwenPieces(paragraph: String, paragraphIndex: Int = 0, maxChars: Int = 96): List<QwenPiece> {
+        val raw = paragraph
+        val text = raw.trim()
+        if (text.isEmpty()) return emptyList()
+        val base = raw.indexOf(text).coerceAtLeast(0)
+        val limit = maxChars.coerceAtLeast(16)
+        val out = ArrayList<QwenPiece>()
+        var sentenceCursor = 0
+        for (sentence in splitSentences(text)) {
+            val s = sentence.trim()
+            if (s.isEmpty()) continue
+            val sStart = findPieceStart(text, s, sentenceCursor)
+            val sEnd = (sStart + s.length).coerceAtMost(text.length)
+            sentenceCursor = sEnd
+            val clauses = splitClauses(s)
+            val parts = ArrayList<String>()
+            if (clauses.size <= 1 && s.length > limit) {
+                parts.addAll(hardSplit(s, limit))
+            } else {
+                for (clause in clauses) {
+                    val c = clause.trim()
+                    if (c.isEmpty()) continue
+                    if (c.length <= limit) parts.add(c) else parts.addAll(hardSplit(c, limit))
+                }
+            }
+            var partCursor = 0
+            for (part in parts) {
+                val t = part.trim()
+                if (t.isEmpty() || !hasSpeakable(t)) continue
+                val local = findPieceStart(s, t, partCursor)
+                val localEnd = (local + t.length).coerceAtMost(s.length)
+                partCursor = localEnd
+                out.add(
+                    QwenPiece(
+                        text = t,
+                        start = base + sStart + local,
+                        end = base + sStart + localEnd,
+                        paragraphIndex = paragraphIndex,
+                        paragraphStart = out.isEmpty()
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    /** 按最少块数均衡打包 [splitQwenPieces] 的片段；允许跨段落合并短片段。 */
+    fun packQwenPieces(pieces: List<QwenPiece>, maxChars: Int = 96): List<QwenPackedChunk> {
+        if (pieces.isEmpty()) return emptyList()
+        val limit = maxChars.coerceAtLeast(16)
+        val total = pieces.sumOf { it.text.length }.coerceAtLeast(1)
+        val count = ((total + limit - 1) / limit).coerceAtLeast(1)
+        val target = ((total + count - 1) / count).coerceIn(1, limit)
+        // 极长且没有标点的片段（拆到 limit 后仍远大于均衡目标）再按 target 均衡拆开，
+        // 避免 96+2 这类“大块 + 超短尾块”无法配平。
+        val balancedPieces = ArrayList<QwenPiece>(pieces.size)
+        for (piece in pieces) {
+            if (piece.text.length <= target) {
+                balancedPieces.add(piece)
+                continue
+            }
+            val parts = hardSplit(piece.text, target)
+            var cursor = 0
+            for ((index, part) in parts.withIndex()) {
+                val local = findPieceStart(piece.text, part, cursor)
+                cursor = (local + part.length).coerceAtMost(piece.text.length)
+                balancedPieces.add(
+                    piece.copy(
+                        text = part,
+                        start = piece.start + local,
+                        end = piece.start + local + part.length,
+                        paragraphStart = piece.paragraphStart && index == 0
+                    )
+                )
+            }
+        }
+        val packed = ArrayList<PackedBuilder>()
+        var current: PackedBuilder? = null
+        for (piece in balancedPieces) {
+            val cur = current
+            if (cur == null) {
+                current = PackedBuilder(piece)
+                continue
+            }
+            val sep = separatorFor(cur.lastPiece, piece)
+            if (cur.text.length + sep.length + piece.text.length > target) {
+                packed.add(cur)
+                current = PackedBuilder(piece)
+            } else {
+                cur.append(sep, piece)
+            }
+        }
+        current?.let { packed.add(it) }
+
+        // 末尾碎片过短且并回上一块仍不超过 maxChars 时合并，避免 96+4 这类超短尾块触发一次完整合成。
+        if (packed.size >= 2) {
+            val tail = packed.last()
+            val prev = packed[packed.size - 2]
+            val sep = separatorFor(prev.lastPiece, tail.firstPiece)
+            val mergeThreshold = maxOf(12, target / 2)
+            if (tail.text.length <= mergeThreshold && prev.text.length + sep.length + tail.text.length <= limit) {
+                prev.appendChunk(sep, tail)
+                packed.removeAt(packed.size - 1)
+            }
+        }
+
+        val out = ArrayList<QwenPackedChunk>(packed.size)
+        for (i in packed.indices) {
+            val chunk = packed[i]
+            val first = chunk.firstPiece
+            val boundary = when {
+                i == 0 -> SpeechBoundary.NONE
+                first.paragraphStart -> SpeechBoundary.PARAGRAPH
+                else -> boundaryAfter(packed[i - 1].text.toString())
+            }
+            out.add(QwenPackedChunk(chunk.text.toString(), boundary, chunk.pieces.toList()))
+        }
+        return out
+    }
+
+    private class PackedBuilder(first: QwenPiece) {
+        val text = StringBuilder(first.text)
+        val pieces = ArrayList<QwenPiece>()
+        val firstPiece get() = pieces.first()
+        val lastPiece get() = pieces.last()
+
+        init {
+            pieces.add(first.copy(textStart = 0, textEnd = text.length))
+        }
+
+        fun append(sep: String, piece: QwenPiece) {
+            if (sep.isNotEmpty()) text.append(sep)
+            val textStart = text.length
+            text.append(piece.text)
+            pieces.add(piece.copy(textStart = textStart, textEnd = text.length))
+        }
+
+        fun appendChunk(sep: String, other: PackedBuilder) {
+            if (sep.isNotEmpty()) text.append(sep)
+            val otherOffset = text.length
+            text.append(other.text)
+            for (piece in other.pieces) {
+                pieces.add(piece.copy(
+                    textStart = otherOffset + piece.textStart,
+                    textEnd = otherOffset + piece.textEnd
+                ))
+            }
+        }
+    }
+
+    private fun separatorFor(prev: QwenPiece, next: QwenPiece): String {
+        val last = prev.text.lastOrNull() ?: return ""
+        val first = next.text.firstOrNull() ?: return ""
+        val base = separator(last, first)
+        if (!next.paragraphStart || base.isNotEmpty()) return base
+        if (last.isWhitespace() || first.isWhitespace()) return ""
+        if (endsWithPause(last) || first in CLOSERS) return ""
+        // 段落末尾没有标点且下一段直接以正文开头时补一个逗号，保证合并后仍有可闻停顿。
+        return "，"
+    }
+
+    private fun endsWithPause(c: Char): Boolean =
+        c == '.' || PRIMARY.contains(c) || SECONDARY.contains(c) || CLOSERS.contains(c)
+
+    private fun findPieceStart(text: String, piece: String, from: Int): Int {
+        val idx = text.indexOf(piece, from.coerceIn(0, text.length))
+        if (idx >= 0) return idx
+        val first = piece.firstOrNull() ?: return from.coerceIn(0, text.length)
+        val fallback = text.indexOf(first, from.coerceIn(0, text.length))
+        return if (fallback >= 0) fallback else from.coerceIn(0, text.length)
     }
 
     /** 根据前一块末尾的标点判断下一块的停顿类型（段落边界由调用方单独标记）。 */

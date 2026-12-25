@@ -53,7 +53,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="离线声音克隆 · 只在本机运行"
+                        android:text="离线语音合成 · 本机运行"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -100,7 +100,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="12dp"
                         android:fontFamily="sans-serif-medium"
-                        android:text="先把离线模型请进来"
+                        android:text="导入离线模型"
                         android:textColor="@color/text_primary"
                         android:textSize="18sp" />
 
@@ -109,7 +109,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
                         android:lineSpacingExtra="3dp"
-                        android:text="App 不内置模型。把与手机芯片对应的离线包装进手机，导入一次，之后断网也能克隆和朗读。"
+                        android:text="App 不内置模型。导入骁龙离线包后即可离线合成与朗读，无需联网。"
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
@@ -221,7 +221,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- 引擎选择：极速档 ZipVoice / 高质量档 Qwen3 -->
+                <!-- 引擎选择：VoxCPM 1.5（默认） / Qwen3-TTS-0.6B -->
                 <LinearLayout
                     android:id="@+id/row_engine"
                     android:layout_width="match_parent"
@@ -240,26 +240,27 @@
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/chip_engine"
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_weight="1"
                         android:layout_marginStart="8dp"
                         app:chipSpacingHorizontal="6dp"
                         app:singleLine="true"
                         app:singleSelection="true">
 
                         <com.google.android.material.chip.Chip
-                            android:id="@+id/chip_engine_zip"
+                            android:id="@+id/chip_engine_vox"
                             style="@style/Widget.Material3.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="极速 · ZipVoice" />
+                            android:text="VoxCPM" />
 
                         <com.google.android.material.chip.Chip
                             android:id="@+id/chip_engine_qwen"
                             style="@style/Widget.Material3.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="高质量 · Qwen3" />
+                            android:text="Qwen3-TTS" />
                     </com.google.android.material.chip.ChipGroup>
                 </LinearLayout>
 
@@ -267,11 +268,11 @@
                     android:id="@+id/tv_engine_note"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="4dp"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginRight="4dp"
-                    android:lineSpacingExtra="2dp"
-                    android:text="极速档 · ZipVoice-Distill：CPU 推理，出声快，支持语速调节；需要参考原文。"
+                    android:layout_marginTop="0dp"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginEnd="4dp"
+                        android:lineSpacingExtra="3dp"
+                    android:text="VoxCPM 1.5 · 默认主引擎\n参考原文必填 · 仅支持中英文 · 44.1 kHz · 不支持语速调节"
                     android:textColor="@color/text_tertiary"
                     android:textSize="12sp" />
 
@@ -288,7 +289,7 @@
                         android:id="@+id/btn_qwen_options"
                         style="@style/Longmao.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
+                        android:layout_height="48dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
@@ -301,10 +302,9 @@
                         android:id="@+id/tv_qwen_accel"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="8dp"
-                        android:layout_marginTop="-4dp"
+                        android:layout_marginStart="12dp"
                         android:lineSpacingExtra="2dp"
-                        android:text="当前加速：尚未加载"
+                        android:text="运行方式：尚未加载"
                         android:textColor="@color/text_tertiary"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -357,12 +357,11 @@
                             <TextView
                                 android:id="@+id/btn_sample"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
+                                android:layout_height="48dp"
                                 android:background="?attr/selectableItemBackgroundBorderless"
+                                android:gravity="center_vertical"
                                 android:paddingLeft="10dp"
-                                android:paddingTop="6dp"
                                 android:paddingRight="10dp"
-                                android:paddingBottom="6dp"
                                 android:text="填入示例"
                                 android:textColor="@color/brand_primary"
                                 android:textSize="12sp" />
@@ -379,48 +378,7 @@
                                 app:tint="@color/text_tertiary" />
                         </LinearLayout>
 
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="6dp"
-                            android:layout_marginBottom="6dp"
-                            android:background="@color/outline" />
-
-                        <LinearLayout
-                            android:id="@+id/row_speed"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="语速"
-                                android:textColor="@color/text_secondary"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.slider.Slider
-                                android:id="@+id/slider_speed"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:stepSize="0.05"
-                                android:value="1.0"
-                                android:valueFrom="0.7"
-                                android:valueTo="1.3" />
-
-                            <TextView
-                                android:id="@+id/tv_speed"
-                                android:layout_width="48dp"
-                                android:layout_height="wrap_content"
-                                android:fontFamily="sans-serif-medium"
-                                android:gravity="end"
-                                android:text="1.0×"
-                                android:textColor="@color/text_primary"
-                                android:textSize="13sp" />
                         </LinearLayout>
-                    </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.button.MaterialButton
@@ -432,7 +390,7 @@
                     android:text="开始合成"
                     android:textSize="16sp"
                     app:cornerRadius="28dp"
-                    app:icon="@drawable/ic_spark"
+                    app:icon="@drawable/ic_studio"
                     app:iconGravity="textStart" />
 
                 <!-- 合成中 -->
@@ -514,8 +472,8 @@
 
                             <ImageButton
                                 android:id="@+id/btn_stream_toggle"
-                                android:layout_width="40dp"
-                                android:layout_height="40dp"
+                                android:layout_width="48dp"
+                                android:layout_height="48dp"
                                 android:background="@drawable/bg_circle"
                                 android:backgroundTint="@color/brand_primary_container"
                                 android:contentDescription="暂停"
@@ -716,7 +674,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:gravity="center"
-                android:text="离线运行 · 声音只留在本机 · 略懂的大龙猫"
+                android:text="离线运行 · 音频仅保存在本机"
                 android:textColor="@color/text_tertiary"
                 android:textSize="11sp" />
         </LinearLayout>

@@ -22,3 +22,9 @@ secrets.properties
 .DS_Store
 Thumbs.db
 .workbuddy/
+
+# 本地旧方案/设备个人脚本，不随公开仓库发布
+tools/cosyvoice_runtime/
+tools/fetch_cosy.ps1
+tools/quantize_speech_tokenizer.py
+tools/unlock-tablet.*

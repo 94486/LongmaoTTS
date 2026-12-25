@@ -1,6 +1,8 @@
 // Longmao TTS patched checkpoint JNI (derived from qwen3-android native/qwen3_jni.cpp
-// and VoiceBox's synthesis.patch, with the default-path delegation removed so every
-// Qwen3 call goes through this implementation):
+// at 2edb35f87b709a070b2d5379f77e5c52a1daa585 and VoiceBox's synthesis.patch,
+// with the default-path delegation removed so every Qwen3 call goes through this implementation):
+// SPDX-License-Identifier: AGPL-3.0-only
+// Upstream: https://github.com/Renakoni/VoiceBag/blob/69a77976d2f114423f1deb8ba992587da92e852e/Android/model/qwen3/synthesis.patch
 //   1) caches qt_extract_voice_ref output per reference-audio PCM hash (up to 8 voices)
 //      so ICL chunks reuse ref_spk_emb/ref_codes and skip speaker encoder + codec encode;
 //   2) clamps max_new_tokens against the patched 2048-entry Talker KV cache using a
@@ -320,8 +322,16 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_qwen3_android_Engine_synthesizeCo
                     fresh->owner = handle;
                     fresh->hash = hash;
                     fresh->n_samples = ref_n_samples;
+                    // 对齐上游 _load_ref_audio_with_silence：提取 ICL 参考码前在参考音频尾部补 0.5 s 静音，
+                    // 否则参考音频最后一个音素会渗入生成音频开头（实测开头出现不属于文本的短促发音）。
+                    constexpr int kRefTrailingSilenceSamples = 12000;  // 0.5 s @ 24 kHz
+                    std::vector<float> ref_with_silence(
+                        static_cast<size_t>(ref_n_samples) + kRefTrailingSilenceSamples, 0.0f);
+                    std::memcpy(ref_with_silence.data(), ref.get(),
+                                static_cast<size_t>(ref_n_samples) * sizeof(float));
                     const auto status = qt_extract_voice_ref(
-                        reinterpret_cast<qt_context *>(handle), ref.get(), ref_n_samples, &fresh->ref);
+                        reinterpret_cast<qt_context *>(handle), ref_with_silence.data(),
+                        static_cast<int>(ref_with_silence.size()), &fresh->ref);
                     if (status != QT_STATUS_OK) {
                         throw std::runtime_error(qt_last_error());
                     }

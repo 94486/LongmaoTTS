@@ -6,7 +6,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlin.math.sqrt
 
-/** 24kHz 单声道 PCM16 录音器，直接得到与 ZipVoice 匹配的采样率。 */
+/** 24kHz 单声道 PCM16 录音器，直接得到与两个引擎输出匹配的采样率。 */
 class VoiceRecorder {
     private var record: AudioRecord? = null
     private var thread: Thread? = null

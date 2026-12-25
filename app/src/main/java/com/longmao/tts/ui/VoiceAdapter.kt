@@ -45,20 +45,20 @@ class VoiceAdapter(private val callbacks: Callbacks) : RecyclerView.Adapter<Voic
         fun bind(v: VoiceProfile) {
             val ctx = b.root.context
             val pm = (ctx.applicationContext as? com.longmao.tts.App)?.graph?.packManager
-            val zipInstalled = pm?.hasZipVoice() == true
+            val voxInstalled = pm?.hasVox() == true
             val qwenInstalled = pm?.hasQwen() == true
             // 还没导入离线包时按通用规则展示；已导入则按包内实际包含的引擎展示
-            val hasAnyPack = zipInstalled || qwenInstalled
-            val showZip = if (hasAnyPack) zipInstalled else true
+            val hasAnyPack = voxInstalled || qwenInstalled
+            val showVox = if (hasAnyPack) voxInstalled else true
             val showQwen = if (hasAnyPack) qwenInstalled else true
             Ui.bindAvatar(b.itemAvatar, v.name)
             b.itemName.text = v.name
             b.itemMeta.text = v.metaLine
-            val usable = VoiceCompat.isUsableForInstalled(zipInstalled, qwenInstalled, true, v.durationMs, v.promptText)
+            val usable = VoiceCompat.isUsableForInstalled(voxInstalled, qwenInstalled, true, v.durationMs, v.promptText)
             val badge = when {
-                showZip && VoiceCompat.isUsable(true, v.durationMs, v.promptText) -> "可用"
+                showVox && VoiceCompat.isUsableFor(VoiceCompat.ENGINE_VOXCPM, true, v.durationMs, v.promptText) -> "可用"
                 showQwen && VoiceCompat.qwenStatus(true, v.durationMs) == EngineStatus.Status.READY -> "可用 · 免原文"
-                else -> VoiceCompat.badgeText(true, v.durationMs, v.promptText)
+                else -> VoiceCompat.badgeTextFor(VoiceCompat.ENGINE_VOXCPM, true, v.durationMs, v.promptText)
             }
             Ui.bindBadge(b.itemBadge, badge, usable)
             Ui.visible(b.itemDemo, v.builtIn)
@@ -66,7 +66,7 @@ class VoiceAdapter(private val callbacks: Callbacks) : RecyclerView.Adapter<Voic
             Ui.visible(b.itemActive, isActive)
             val promptBlank = v.promptText.isBlank()
             b.itemPrompt.text = if (promptBlank) {
-                "未填写参考原文 · 极速档需要，点此补充"
+                "未填写参考原文 · VoxCPM 需要，点此补充"
             } else {
                 "“" + v.promptText.replace("\n", " ") + "”"
             }

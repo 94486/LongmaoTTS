@@ -17,7 +17,7 @@ import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipFile
 
 /**
- * 离线包管理：每套方案只有一个统一离线包（一个 zip 同时含极速档 ZipVoice 与高质量档 Qwen3），
+ * 离线包管理：每套方案只有一个统一离线包（一个 zip 同时含 VoxCPM 1.5 与 Qwen3-TTS-0.6B），
  * 一次导入、先完整校验再原子替换，任何一步失败都不动现有模型。
  */
 class PackManager(private val context: Context) {
@@ -29,7 +29,7 @@ class PackManager(private val context: Context) {
         val zipName: String,
         val zipSize: Long
     ) {
-        val hasZipVoice: Boolean get() = manifest.hasZipVoice
+        val hasVox: Boolean get() = manifest.hasVox
         val hasQwen: Boolean get() = manifest.hasQwen
     }
 
@@ -81,15 +81,13 @@ class PackManager(private val context: Context) {
         return try {
             val o = JSONObject(rf.readText())
             val m = PackManifestParser.parse(o.getJSONObject("manifest").toString())
-            if (m.plan != Plan.id) return null
-            if (m.hasZipVoice && !File(currentDir, "${PackManifestParser.ZIPVOICE_DIR}/decoder.int8.onnx").isFile) return null
-            if (m.hasQwen) {
-                val talker = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_TALKER_NAME}")
-                val codec = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_CODEC_NAME}")
-                val checkpoint = File(currentDir, "runtime/libqwen3_checkpoint.so")
-                if (!talker.isFile || !codec.isFile || !checkpoint.isFile) return null
-            }
-            if (!m.hasZipVoice && !m.hasQwen) return null
+            if (m.plan != Plan.id || !m.isFull) return null
+            if (!File(currentDir, "${PackManifestParser.VOXCPM_DIR}/${PackManifestParser.VOX_OFFICIAL_GGUF}").isFile) return null
+            if (!File(currentDir, "runtime/voxcpm/${PackManifestParser.VOX_RUNTIME_LIB}").isFile) return null
+            val talker = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_TALKER_NAME}")
+            val codec = File(currentDir, "${PackManifestParser.QWEN3_DIR}/${PackManifestParser.QWEN_CODEC_NAME}")
+            val checkpoint = File(currentDir, "runtime/libqwen3_checkpoint.so")
+            if (!talker.isFile || !codec.isFile || !checkpoint.isFile) return null
             Installed(
                 rootDir = currentDir,
                 manifest = m,
@@ -102,7 +100,7 @@ class PackManager(private val context: Context) {
         }
     }
 
-    fun hasZipVoice(): Boolean = installed()?.hasZipVoice == true
+    fun hasVox(): Boolean = installed()?.hasVox == true
     fun hasQwen(): Boolean = installed()?.hasQwen == true
 
     /** 启动时同步恢复被中断的目录切换（仅同分区重命名，很快），确保随后读取 installed() 得到正确结果。 */
@@ -128,13 +126,22 @@ class PackManager(private val context: Context) {
                 } catch (e: Exception) {
                     null
                 }
-                if (m != null && m.plan != Plan.id) {
+                // 方案不匹配，或是切换到 VoxCPM 之前的旧版离线包（缺少 voxcpm 引擎）：清掉旧模型，等用户导入新包
+                if (m != null && (m.plan != Plan.id || !m.hasVox || !m.hasQwen)) {
                     deleteRecursively(currentDir)
                 }
             }
             // current 已存在时 .old 是上次切换后未删完的残留；staging 是未完成导入的临时目录
             if (currentDir.exists()) deleteRecursively(oldDir)
             deleteRecursively(stagingDir)
+            // 旧版（CosyVoice3 时代）的音色特征缓存不再使用，清理掉释放空间
+            try {
+                val legacyCosyVoices = File(context.filesDir, "cosyvoice")
+                if (legacyCosyVoices.exists()) deleteRecursively(legacyCosyVoices)
+                val legacyCosyCache = File(context.cacheDir, "cosyvoice")
+                if (legacyCosyCache.exists()) deleteRecursively(legacyCosyCache)
+            } catch (_: Exception) {
+            }
             // 旧版（0.2.x）把高质量档单独装在 models_qwen3；统一包时代不再使用，清理掉释放空间
             try {
                 val legacyQwen = File(context.filesDir, "models_qwen3")
@@ -252,14 +259,6 @@ class PackManager(private val context: Context) {
             if (manifest.minAppVersionCode > BuildConfig.VERSION_CODE) {
                 throw PackException("这个离线包需要更新版本的 App（需要 versionCode ≥ ${manifest.minAppVersionCode}）")
             }
-            if (!manifest.isFull) {
-                onProgress(
-                    ImportProgress(
-                        0.14f, "检查离线包",
-                        "这是旧版单档离线包（仅${if (manifest.hasQwen) "高质量档" else "极速档"}），可继续导入，但完整功能请用新版统一包"
-                    )
-                )
-            }
 
             val byPath = manifest.files.associateBy { it.path }
             val extras = entries.map { it.name }.filter { it != "manifest.json" && it !in byPath }
@@ -272,7 +271,7 @@ class PackManager(private val context: Context) {
             // 3) 空间检查（此时临时 zip 已占用部分空间，这里检查解压所需余量）
             val total = manifest.totalBytes
             if (total <= 0L) throw PackException("离线包内容为空")
-            if (total > PackManifestParser.maxTotalBytes(manifest.packType)) {
+            if (total > PackManifestParser.maxTotalBytes()) {
                 throw PackException("离线包解压后体积超出上限")
             }
             val needed = (total * 1.04).toLong() + 64L * 1024 * 1024

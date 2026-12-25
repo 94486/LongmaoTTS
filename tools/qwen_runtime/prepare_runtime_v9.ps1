@@ -8,7 +8,7 @@
   步骤：
   1. 复制 .cache\qwen3\qwen3-runtime-v7 到 qwen3-runtime-v9（保留 v7 原样作为来源）；
   2. 精确替换三个 libqwen3_jni.so 中 Talker KV 初始化常量 4096 → 2048（校验修改前后的 SHA-256）；
-  3. 用 qwen3_jni_cached.cpp 重编 libqwen3_checkpoint.so（ICL codes 缓存 + 缓存命中 shared_ptr 悬垂修复 + KV 上下文安全收紧）。
+  3. 用 qwen3_jni_cached.cpp 重编 libqwen3_checkpoint.so（ICL codes 缓存 + 缓存命中 shared_ptr 悬垂修复 + KV 上下文安全收紧 + 参考音频尾部补 0.5 s 静音修复开头渗音）。
 
   注意：曾尝试把 CPU 线程从 hardware_concurrency()/2 改成固定 6 线程，但骁龙平板实测
   3 线程（原版）与 4 线程接近（热态 RTF 约 0.78~0.82），5 线程升至 ~1.16、6 线程退化到
@@ -122,7 +122,7 @@ $expectedFinal = @{
     "cpu\libqwen3_jni.so" = "b5bec40abc73715a0d4488d1463abe4efcdfc4fd9efd170075c2fec19faccdf1"
     "accelerated\libqwen3_jni.so" = "6b702807c441947baac1e87462a042d7b2e691598945e4a909988dc49affa233"
     "accelerated\int8mm\libqwen3_jni.so" = "088319634e4546ca016fc281656ca19c5cb8b77d2ae1e096711d307519b1b345"
-    "libqwen3_checkpoint.so" = "decae72388deebac33d39d59a1a49c86b066c58b77557b886b48d56cfce58769"
+    "libqwen3_checkpoint.so" = "82c9d9f4383109aa0b3cbcbf3be060a3e11915a760d855b423a49d36882c84af"
 }
 Write-Host "已生成 qwen3-runtime-v9：$v9"
 foreach ($rel in @("cpu\libqwen3_jni.so", "accelerated\libqwen3_jni.so", "accelerated\int8mm\libqwen3_jni.so", "libqwen3_checkpoint.so")) {
@@ -130,4 +130,4 @@ foreach ($rel in @("cpu\libqwen3_jni.so", "accelerated\libqwen3_jni.so", "accele
     Write-Host ("  {0} sha256={1}" -f $rel, $sha)
     if ($sha -ne $expectedFinal[$rel]) { throw "最终哈希不符：$rel 实际 $sha" }
 }
-Write-Host "（checkpoint 参考哈希：decae72388deebac33d39d59a1a49c86b066c58b77557b886b48d56cfce58769）"
+Write-Host "（checkpoint 参考哈希：82c9d9f4383109aa0b3cbcbf3be060a3e11915a760d855b423a49d36882c84af）"

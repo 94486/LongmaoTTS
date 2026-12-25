@@ -59,13 +59,13 @@
                     android:text="可用" />
 
                 <TextView
-                android:id="@+id/item_active"
-                style="@style/Longmao.Pill"
-                android:layout_marginStart="4dp"
-                android:backgroundTint="@color/brand_primary_container"
-                android:text="当前"
-                android:textColor="@color/brand_on_primary_container"
-                android:visibility="gone" />
+                    android:id="@+id/item_active"
+                    style="@style/Longmao.Pill"
+                    android:layout_marginStart="4dp"
+                    android:backgroundTint="@color/brand_primary_container"
+                    android:text="当前"
+                    android:textColor="@color/brand_on_primary_container"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/item_demo"
@@ -102,8 +102,8 @@
 
         <ImageButton
             android:id="@+id/item_preview"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_marginStart="4dp"
             android:background="@drawable/bg_circle"
             android:backgroundTint="@color/surface_variant"
@@ -115,8 +115,8 @@
 
         <ImageButton
             android:id="@+id/item_more"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="更多"
             android:padding="12dp"

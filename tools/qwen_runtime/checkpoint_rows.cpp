@@ -1,3 +1,6 @@
+// Source: VoiceBox Android/model/qwen3/checkpoint_rows.cpp (upstream commit c4da9da3ec88ee240c51904fa64f35341529ea92)
+// Upstream: https://github.com/Renakoni/Voicebox/blob/c4da9da3ec88ee240c51904fa64f35341529ea92/Android/model/qwen3/checkpoint_rows.cpp
+// SPDX-License-Identifier: AGPL-3.0-only
 #include "ggml.h"
 #include <jni.h>
 #include <cmath>

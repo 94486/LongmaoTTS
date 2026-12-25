@@ -3,8 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
-def appVersionName = '0.9.2'
-def appVersionCode = 19
+def appVersionName = '1.2.0'
+def appVersionCode = 23
 
 android {
     namespace 'com.longmao.tts'
@@ -24,12 +24,22 @@ android {
 
     flavorDimensions "soc"
     productFlavors {
-        // 骁龙方案：ZipVoice + Qwen3 双引擎
+        // 骁龙方案（服务端）：Qwen3-TTS-0.6B + VoxCPM 1.5 双引擎，并对外提供局域网 TTS 共享服务
         snapdragon {
             dimension "soc"
             buildConfigField "String", "PLAN", "\"snapdragon\""
             buildConfigField "int", "DEFAULT_THREADS", "4"
+            buildConfigField "boolean", "IS_CLIENT", "false"
             resValue "string", "app_name", "龙猫TTS 骁龙版"
+        }
+        // 客户端包（B 设备）：不含离线包/音色管理/引擎切换，只连接服务端或本机已运行的服务端做朗读与系统 TTS
+        client {
+            dimension "soc"
+            applicationId 'com.longmao.tts.client'
+            buildConfigField "String", "PLAN", "\"client\""
+            buildConfigField "int", "DEFAULT_THREADS", "2"
+            buildConfigField "boolean", "IS_CLIENT", "true"
+            resValue "string", "app_name", "龙猫TTS 客户端"
         }
     }
 
@@ -67,7 +77,6 @@ android {
 }
 
 dependencies {
-    implementation files('libs/sherpa-onnx-2.0.4.aar')
 
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.1'

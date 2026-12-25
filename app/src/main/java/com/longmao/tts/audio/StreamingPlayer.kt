@@ -11,6 +11,8 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import android.util.Log
 import androidx.core.content.ContextCompat
 import java.util.ArrayDeque
 
@@ -50,6 +52,7 @@ class StreamingPlayer(context: Context) : AutoCloseable {
     private var failed = false
     private var totalFrames = 0
     private var framesWritten = 0
+    private var prebufferFrames = 0
     private var lastPositionMs = 0
     private var track: AudioTrack? = null
     private var worker: Thread? = null
@@ -92,12 +95,19 @@ class StreamingPlayer(context: Context) : AutoCloseable {
     val isPaused: Boolean get() = synchronized(lock) { active && paused }
     val isPlaying: Boolean get() = synchronized(lock) { active && !paused }
 
-    /** 开始一次新的流式会话；会丢弃上一会话的状态并立即创建播放线程（数据到达即可出声）。 */
-    fun start(rate: Int) {
+    /**
+     * 开始一次新的流式会话；会丢弃上一会话的状态并立即创建播放线程。
+     * @param prebufferMs > 0 时先攒够约这么多毫秒音频再开始出声（或合成端标记结束后立即开播），
+     *                    避免首段很短、下一段还在生成时播到一半断粮造成卡顿；0 表示首片到达即播。
+     * @param bufferMs AudioTrack 硬件缓冲目标时长；Qwen3 块间空窗较大，由调用方传 1500 ms，
+     *                 VoxCPM 传 1000 ms。
+     */
+    fun start(rate: Int, prebufferMs: Int = 0, bufferMs: Int = BUFFER_MS) {
         synchronized(lock) {
             teardownLocked()
             generation++
             sampleRate = if (rate > 0) rate else 24000
+            prebufferFrames = (prebufferMs.coerceAtLeast(0).toLong() * sampleRate / 1000L).toInt()
             active = true
             paused = false
             finished = false
@@ -106,7 +116,8 @@ class StreamingPlayer(context: Context) : AutoCloseable {
             framesWritten = 0
             lastPositionMs = 0
             val gen = generation
-            val t = Thread({ runWorker(gen, sampleRate) }, "LongmaoStreamPlayer")
+            val effectiveBufferMs = bufferMs.coerceIn(MIN_BUFFER_MS, MAX_BUFFER_MS)
+            val t = Thread({ runWorker(gen, sampleRate, effectiveBufferMs) }, "LongmaoStreamPlayer")
             t.isDaemon = true
             worker = t
             t.start()
@@ -207,8 +218,22 @@ class StreamingPlayer(context: Context) : AutoCloseable {
     }
 
     companion object {
-        /** ZipVoice 与 Qwen3 的输出采样率一致，流式会话统一按 24 kHz 写入 AudioTrack。 */
+        /** Qwen3 输出 24 kHz；VoxCPM 输出 44.1 kHz，由调用方按引擎传入实际采样率。 */
         const val SAMPLE_RATE = 24000
+
+        /** AudioTrack 硬件缓冲默认目标时长（调用方会按引擎覆盖为 1000–1500 ms）。 */
+        const val BUFFER_MS = 1000
+
+        private const val MIN_BUFFER_MS = 300
+        private const val MAX_BUFFER_MS = 3000
+
+        private const val TAG = "LongmaoAudio"
+
+        private fun underrunCount(at: AudioTrack): Int = try {
+            at.underrunCount
+        } catch (_: Throwable) {
+            -1
+        }
     }
 
     override fun close() {
@@ -234,14 +259,23 @@ class StreamingPlayer(context: Context) : AutoCloseable {
         lock.notifyAll()
     }
 
-    private fun runWorker(gen: Int, rate: Int) {
+    private fun runWorker(gen: Int, rate: Int, bufferMs: Int) {
+        // 播放线程必须高于普通后台线程：Qwen3 流式合成会把合成线程提升到 AUDIO 优先级，
+        // 若播放线程仍是默认优先级，在开头几帧 + UI 同时抢核时容易错过写入时机导致 AudioTrack 断粮。
+        try {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+        } catch (_: Throwable) {
+        }
         val minBuf = try {
             AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         } catch (_: Throwable) {
             -1
         }
-        // 约 200ms 缓冲：足够平滑流式写入，又不至于让暂停/取消延迟过大
-        val bufBytes = maxOf(if (minBuf > 0) minBuf * 2 else rate / 5 * 4, rate / 5 * 4)
+        // 按会话配置硬件缓冲（Qwen3 1500 ms / VoxCPM 1000 ms）：吸收回调间隔抖动及系统调度延迟；
+        // 暂停/停止仍立即作用于 AudioTrack，不会让用户操作延迟一个缓冲周期。
+        val targetBytes = (rate.toLong() * 4L * bufferMs / 1000L).toInt()
+        val bufBytes = maxOf(if (minBuf > 0) minBuf * 2 else 0, targetBytes)
+        val prebufferMs = synchronized(lock) { prebufferFrames * 1000L / rate }
         val at = try {
             AudioTrack.Builder()
                 .setAudioAttributes(attrs)
@@ -272,14 +306,24 @@ class StreamingPlayer(context: Context) : AutoCloseable {
         var writtenLocal = 0
         var lastNotify = 0L
         var playbackStarted = false
+        var lastUnderruns = 0
         try {
             while (true) {
                 // 取出下一片（等待合成线程追加数据）
                 var data: FloatArray? = null
                 var shouldStop = false
+                var waitPrebuffer = false
                 synchronized(lock) {
                     if (gen != generation || !active) return
-                    if (paused) {
+                    if (!playbackStarted && prebufferFrames > 0 && (totalFrames - framesWritten) < prebufferFrames && !finished) {
+                        // 预缓冲：先等攒够 prebufferMs（或合成结束），避免开头播完一小段后长时间等下一段
+                        try {
+                            lock.wait(40)
+                        } catch (_: InterruptedException) {
+                            return
+                        }
+                        waitPrebuffer = true
+                    } else if (paused) {
                         try {
                             lock.wait(30)
                         } catch (_: InterruptedException) {
@@ -299,14 +343,29 @@ class StreamingPlayer(context: Context) : AutoCloseable {
                         data = queue.peekFirst()
                     }
                 }
+                if (waitPrebuffer) continue
                 if (shouldStop) break
                 val chunkData = data ?: continue
+                var localPos = 0
                 if (!playbackStarted) {
-                    // 推迟到第一片音频到达再 play，避免模型加载期间空转静音导致播放头位置失真
+                    // 先写入首块再 play：AudioTrack 在空缓冲状态直接 play 可能立即计一次 underrun。
+                    val firstN = minOf(512, chunkData.size)
+                    val firstWritten = at.write(chunkData, 0, firstN, AudioTrack.WRITE_BLOCKING)
+                    if (firstWritten < 0) {
+                        if (gen != generation) return
+                        throw IllegalStateException("AudioTrack.write=$firstWritten")
+                    }
+                    if (firstWritten > 0) {
+                        localPos = firstWritten
+                        synchronized(lock) {
+                            if (gen != generation) return
+                            framesWritten += firstWritten
+                            writtenLocal += firstWritten
+                        }
+                    }
                     at.play()
                     playbackStarted = true
                 }
-                var localPos = 0
                 while (localPos < chunkData.size) {
                     var isPaused = false
                     synchronized(lock) {
@@ -337,6 +396,20 @@ class StreamingPlayer(context: Context) : AutoCloseable {
                         val now = System.currentTimeMillis()
                         if (now - lastNotify > 80) {
                             lastNotify = now
+                            val u = underrunCount(at)
+                            if (u > lastUnderruns) {
+                                val head = try {
+                                    at.playbackHeadPosition
+                                } catch (_: Throwable) {
+                                    -1
+                                }
+                                Log.w(
+                                    TAG,
+                                    "stream underrun +${u - lastUnderruns} total=$u bufferMs=$bufferMs " +
+                                        "written=$writtenLocal head=$head"
+                                )
+                                lastUnderruns = u
+                            }
                             notifyProgress()
                         }
                     }
@@ -389,6 +462,11 @@ class StreamingPlayer(context: Context) : AutoCloseable {
                     notifyProgress()
                 }
             }
+            Log.i(
+                TAG,
+                "stream completed durationMs=${totalMs(totalFrames, rate)} bufferMs=$bufferMs " +
+                    "prebufferMs=$prebufferMs underruns=${underrunCount(at)}"
+            )
             if (completed) main.post { listener?.onStreamCompleted() }
         } catch (e: Throwable) {
             var failure: String? = null
@@ -405,11 +483,13 @@ class StreamingPlayer(context: Context) : AutoCloseable {
             }
             failure?.let { msg -> main.post { listener?.onStreamFailed(msg) } }
         } finally {
-            releaseTrack(at, gen)
+            releaseTrack(at, gen, bufferMs)
         }
     }
 
-    private fun releaseTrack(at: AudioTrack, gen: Int) {
+    private fun releaseTrack(at: AudioTrack, gen: Int, bufferMs: Int) {
+        val underruns = underrunCount(at)
+        Log.i(TAG, "stream released bufferMs=$bufferMs underruns=$underruns")
         synchronized(lock) {
             if (track === at) track = null
         }

@@ -1,5 +1,6 @@
 package com.longmao.tts.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -17,6 +18,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTag: String? = null
     private var syncingNav = false
     private var returnToStudio = false
+    private var openReaderToPlayer = false
     private var wideLayout = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +36,7 @@ class MainActivity : AppCompatActivity() {
             else {
                 when (id) {
                     R.id.nav_studio -> showTab(TAG_STUDIO)
+                    R.id.nav_reader -> showTab(TAG_READER)
                     R.id.nav_voices -> showTab(TAG_VOICES)
                     R.id.nav_pack -> showTab(TAG_PACK)
                 }
@@ -67,15 +70,46 @@ class MainActivity : AppCompatActivity() {
         }
         ViewCompat.requestApplyInsets(binding.mainRoot)
 
-        currentTag = savedInstanceState?.getString(KEY_TAB) ?: TAG_STUDIO
+        currentTag = savedInstanceState?.getString(KEY_TAB) ?: TAG_READER
         returnToStudio = savedInstanceState?.getBoolean(KEY_RETURN_STUDIO) ?: false
+        handleOpenReaderIntent(intent)
         showTab(currentTag!!)
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (handleOpenReaderIntent(intent)) {
+            showTab(TAG_READER)
+            dispatchOpenReader()
+        }
+    }
+
+    private fun handleOpenReaderIntent(intent: Intent?): Boolean {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_READER, false) != true) return false
+        intent.removeExtra(EXTRA_OPEN_READER)
+        currentTag = TAG_READER
+        openReaderToPlayer = true
+        return true
+    }
+
+    /** 通知栏点击回到阅读页时，由 ReaderFragment 消费并进入当前书的文章页。 */
+    fun consumeOpenReaderToPlayer(): Boolean {
+        val v = openReaderToPlayer
+        openReaderToPlayer = false
+        return v
+    }
+
+    private fun dispatchOpenReader() {
+        val f = supportFragmentManager.findFragmentByTag(TAG_READER) as? ReaderFragment
+        f?.openCurrentFromIntent()
+    }
+
     private fun navIdOf(tag: String): Int = when (tag) {
+        TAG_STUDIO -> R.id.nav_studio
         TAG_VOICES -> R.id.nav_voices
         TAG_PACK -> R.id.nav_pack
-        else -> R.id.nav_studio
+        else -> R.id.nav_reader
     }
 
     fun showTab(tag: String) {
@@ -87,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         }
         val tx = fm.beginTransaction().setReorderingAllowed(true)
         val target = existing ?: when (tag) {
+            TAG_READER -> ReaderFragment()
             TAG_VOICES -> VoicesFragment()
             TAG_PACK -> PackFragment()
             else -> StudioFragment()
@@ -157,8 +192,10 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val TAG_STUDIO = "tab_studio"
+        const val TAG_READER = "tab_reader"
         const val TAG_VOICES = "tab_voices"
         const val TAG_PACK = "tab_pack"
+        const val EXTRA_OPEN_READER = "open_reader"
         private const val KEY_TAB = "tab"
         private const val KEY_RETURN_STUDIO = "return_studio"
         private const val WIDE_RAIL_MIN_DP = 840

@@ -5,43 +5,43 @@ import kotlin.math.roundToInt
 
 /**
  * 系统 TTS 引擎（TextToSpeechService）用到的纯逻辑工具，便于单元测试：
- * 语种列表/匹配、系统语速换算、PCM16 编码、音色显示名去重。
+ * 语种列表/匹配、PCM16 编码、音色显示名去重。
+ * VoxCPM 1.5 仅支持中文/英文；Qwen3-TTS-0.6B 支持中英日韩德法意葡西俄 10 种语言。
  */
 object SystemTts {
     data class VoiceLang(
         val locale: Locale,
         val triple: String,
         val label: String,
-        val zipVoice: Boolean,
+        val voxCpm: Boolean,
         val qwen3: Boolean
     )
 
+    /** 语种清单：VoxCPM 仅中/英（中国、美国、英国），Qwen3 支持其余语种。 */
     val LANGUAGES: List<VoiceLang> = listOf(
-        VoiceLang(Locale.SIMPLIFIED_CHINESE, "cmn-CHN-", "中文（中国）", zipVoice = true, qwen3 = true),
-        VoiceLang(Locale.US, "eng-USA-", "英语（美国）", zipVoice = true, qwen3 = true),
-        VoiceLang(Locale.UK, "eng-GBR-", "英语（英国）", zipVoice = true, qwen3 = true),
-        VoiceLang(Locale.JAPAN, "jpn-JPN-", "日语（日本）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.KOREA, "kor-KOR-", "韩语（韩国）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.GERMANY, "deu-DEU-", "德语（德国）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.FRANCE, "fra-FRA-", "法语（法国）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.ITALY, "ita-ITA-", "意大利语（意大利）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.forLanguageTag("pt-PT"), "por-PRT-", "葡萄牙语（葡萄牙）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.forLanguageTag("es-ES"), "spa-ESP-", "西班牙语（西班牙）", zipVoice = false, qwen3 = true),
-        VoiceLang(Locale.forLanguageTag("ru-RU"), "rus-RUS-", "俄语（俄罗斯）", zipVoice = false, qwen3 = true)
+        VoiceLang(Locale.SIMPLIFIED_CHINESE, "cmn-CHN-", "中文（中国）", voxCpm = true, qwen3 = true),
+        VoiceLang(Locale.US, "eng-USA-", "英语（美国）", voxCpm = true, qwen3 = true),
+        VoiceLang(Locale.UK, "eng-GBR-", "英语（英国）", voxCpm = true, qwen3 = true),
+        VoiceLang(Locale.JAPAN, "jpn-JPN-", "日语（日本）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.KOREA, "kor-KOR-", "韩语（韩国）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.GERMANY, "deu-DEU-", "德语（德国）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.FRANCE, "fra-FRA-", "法语（法国）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.ITALY, "ita-ITA-", "意大利语（意大利）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.forLanguageTag("pt-PT"), "por-PRT-", "葡萄牙语（葡萄牙）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.forLanguageTag("es-ES"), "spa-ESP-", "西班牙语（西班牙）", voxCpm = false, qwen3 = true),
+        VoiceLang(Locale.forLanguageTag("ru-RU"), "rus-RUS-", "俄语（俄罗斯）", voxCpm = false, qwen3 = true)
     )
 
-    const val ENGINE_ZIPVOICE = "zipvoice"
+    const val ENGINE_VOXCPM = "voxcpm"
     const val ENGINE_QWEN3 = "qwen3"
-    const val ENGINE_LABEL_ZIPVOICE = "极速档"
-    const val ENGINE_LABEL_QWEN3 = "高质量档"
-    const val MIN_SPEED = 0.7f
-    const val MAX_SPEED = 1.3f
+    const val ENGINE_LABEL_VOXCPM = "VoxCPM 1.5"
+    const val ENGINE_LABEL_QWEN3 = "Qwen3-TTS"
 
     /** 系统 onGetLanguage 返回的语种三元组列表；始终包含 cmn/zho 两种中文写法以兼容不同客户端。 */
     fun languageTriples(includeQwen: Boolean): Array<String> {
         val out = LinkedHashSet<String>()
         for (lang in LANGUAGES) {
-            if (lang.zipVoice || (includeQwen && lang.qwen3)) out.add(lang.triple)
+            if (lang.voxCpm || (includeQwen && lang.qwen3)) out.add(lang.triple)
         }
         out.add("zho-CHN-")
         return out.toTypedArray()
@@ -91,7 +91,7 @@ object SystemTts {
     fun matchLanguage(language: String?, country: String?, includeQwen: Boolean): VoiceLang? {
         val canon = canonicalLanguage(language) ?: return null
         val candidates = LANGUAGES.filter {
-            (it.zipVoice || (includeQwen && it.qwen3)) && it.locale.language == canon
+            (it.voxCpm || (includeQwen && it.qwen3)) && it.locale.language == canon
         }
         if (candidates.isEmpty()) return null
         val c = canonicalCountry(country)
@@ -107,19 +107,10 @@ object SystemTts {
         val sys = Locale.getDefault()
         matchLanguage(sys.language, sys.country, includeQwen)?.let { return it }
         return matchLanguage("zh", "CN", includeQwen)
-            ?: LANGUAGES.firstOrNull { it.zipVoice || (includeQwen && it.qwen3) }
+            ?: LANGUAGES.firstOrNull { it.voxCpm || (includeQwen && it.qwen3) }
     }
 
-    /** 系统语速（100 = 正常）换算成 ZipVoice 的 0.7–1.3× 语速。 */
-    fun speechRateFactor(systemRate: Int): Float {
-        if (systemRate <= 0) return 1.0f
-        return (systemRate / 100f).coerceIn(MIN_SPEED, MAX_SPEED)
-    }
-
-    /**
-     * 把 Float PCM 转成 16-bit 小端 PCM 字节，写入 out[outOffset..]。
-     * 返回写入的字节数（count * 2）；注意 out 必须有足够空间。
-     */
+    /** 把 Float PCM 转成 16-bit 小端 PCM 字节，写入 out[outOffset..]。返回写入的字节数（count * 2）。 */
     fun encodePcm16(samples: FloatArray, offset: Int, count: Int, out: ByteArray, outOffset: Int = 0): Int {
         var o = outOffset
         val end = offset + count
@@ -139,7 +130,7 @@ object SystemTts {
     }
 
     fun voiceLabel(profileName: String, engineId: String, lang: VoiceLang): String {
-        val engine = if (engineId == ENGINE_QWEN3) ENGINE_LABEL_QWEN3 else ENGINE_LABEL_ZIPVOICE
+        val engine = if (engineId == ENGINE_QWEN3) ENGINE_LABEL_QWEN3 else ENGINE_LABEL_VOXCPM
         return "$profileName · $engine · ${lang.label}"
     }
 

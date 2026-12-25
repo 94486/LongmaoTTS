@@ -33,7 +33,7 @@
         android:layout_marginRight="20dp"
         android:layout_marginBottom="8dp"
         android:lineSpacingExtra="2dp"
-        android:text="控制随机种子与采样方式，只作用于高质量档 Qwen3。默认设置适合大多数场景，语种由系统自动识别。"
+        android:text="仅作用于 Qwen3-TTS-0.6B。默认值适合大多数场景，语种由系统自动识别。"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
@@ -56,7 +56,7 @@
                 style="@style/Longmao.Input"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="随机种子 seed">
+                android:hint="随机种子（seed）">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_seed"
@@ -92,7 +92,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="启用采样（do_sample）"
+                android:text="启用采样"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
 
@@ -108,7 +108,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="温度 temperature">
+                    android:hint="温度">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_temperature"
@@ -129,7 +129,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="top_k">
+                    android:hint="Top-K">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_top_k"
@@ -153,7 +153,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="top_p">
+                    android:hint="Top-P">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_top_p"
@@ -192,7 +192,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:fontFamily="sans-serif-medium"
-                android:text="副采样 · Subtalker（声学解码）"
+                android:text="副采样 · 声学解码（Subtalker）"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
 
@@ -201,7 +201,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="启用采样（subtalker_do_sample）"
+                android:text="启用副采样"
                 android:textColor="@color/text_primary"
                 android:textSize="14sp" />
 
@@ -238,7 +238,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="top_k">
+                    android:hint="Top-K">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_sub_top_k"
@@ -259,7 +259,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:hint="top_p">
+                    android:hint="Top-P">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_sub_top_p"
@@ -278,7 +278,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:hint="最大生成 token 数 max_new_tokens">
+                android:hint="最大生成长度（token）">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_max_tokens"
@@ -294,7 +294,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="5dp"
                 android:lineSpacingExtra="2dp"
-                android:text="范围 1–4096，默认 2048；Talker KV 上下文为 2048，实际生成长度会按提示占用自动收紧。"
+                android:text="范围 1–4096，默认 2048；实际生成长度还会按输入内容自动收紧。"
                 android:textColor="@color/text_tertiary"
                 android:textSize="12sp" />
 

@@ -51,10 +51,10 @@
                 android:id="@+id/btn_new_import"
                 style="@style/Longmao.PrimaryButton"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:layout_weight="1"
                 android:text="导入音频新建"
-                app:cornerRadius="23dp"
+                app:cornerRadius="24dp"
                 app:icon="@drawable/ic_folder"
                 app:iconGravity="textStart"
                 app:iconSize="18dp" />
@@ -63,11 +63,11 @@
                 android:id="@+id/btn_new_record"
                 style="@style/Longmao.TonalButton"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:text="录音新建"
-                app:cornerRadius="23dp"
+                app:cornerRadius="24dp"
                 app:icon="@drawable/ic_mic"
                 app:iconGravity="textStart"
                 app:iconSize="18dp" />
@@ -81,7 +81,7 @@
             android:layout_marginLeft="16dp"
             android:layout_marginTop="10dp"
             android:layout_marginRight="16dp"
-            android:hint="搜索音色名、原文或风格"
+            android:hint="搜索名称、原文或标签"
             app:endIconMode="clear_text"
             app:startIconDrawable="@drawable/ic_search"
             app:startIconTint="@color/text_tertiary">
@@ -197,9 +197,9 @@
                         android:id="@+id/btn_empty_import"
                         style="@style/Longmao.PrimaryButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:text="导入音频"
-                        app:cornerRadius="22dp"
+                        app:cornerRadius="24dp"
                         app:icon="@drawable/ic_folder"
                         app:iconGravity="textStart" />
 
@@ -207,9 +207,9 @@
                         android:id="@+id/btn_empty_record"
                         style="@style/Longmao.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="10dp"
-                        android:text="直接录音"
+                        android:text="录音新建"
                         app:icon="@drawable/ic_mic"
                         app:iconGravity="textStart" />
                 </LinearLayout>
@@ -253,7 +253,7 @@
                     android:id="@+id/btn_clear_filter"
                     style="@style/Longmao.TonalButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="48dp"
                     android:layout_marginTop="12dp"
                     android:text="清除搜索和筛选" />
             </LinearLayout>

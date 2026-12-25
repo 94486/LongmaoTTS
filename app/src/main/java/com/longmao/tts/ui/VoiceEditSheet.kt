@@ -116,8 +116,8 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         binding.editTitle.text = if (existing != null) "编辑音色" else "新建音色"
         Ui.visible(binding.btnEditDelete, existing != null && !existing!!.builtIn)
         Ui.visible(binding.compatCard, true)
-        binding.tilText.hint = "参考原文（ZipVoice 必填，Qwen3 选填）"
-        binding.tvCompatTitle.text = "各引擎适配"
+        binding.tilText.hint = "参考原文（VoxCPM 必填，Qwen3 选填）"
+        binding.tvCompatTitle.text = "引擎适配"
         Ui.visible(binding.tvCompatQwen, true)
 
         // 预填字段
@@ -297,10 +297,10 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         val dur = if (audio != null) (audio.first.size.toLong() * 1000L / audio.second.coerceAtLeast(1)).toInt() else 0
         val text = b.etPromptText.text?.toString().orEmpty()
         val statuses = VoiceCompat.check(hasAudio, dur, text)
-        val zip = statuses[0]
-        val zipOk = zip.status == EngineStatus.Status.READY
-        b.tvCompatZip.text = "ZipVoice-Distill：${if (zipOk) "✓" else "✗"} ${zip.detail}"
-        b.tvCompatZip.setTextColor(ContextCompat.getColor(ctx, if (zipOk) R.color.good else R.color.warn))
+        val vox = statuses[0]
+        val voxOk = vox.status == EngineStatus.Status.READY
+        b.tvCompatVox.text = "VoxCPM 1.5：${if (voxOk) "✓" else "✗"} ${vox.detail}"
+        b.tvCompatVox.setTextColor(ContextCompat.getColor(ctx, if (voxOk) R.color.good else R.color.warn))
         b.tvCompatQwen.text = "Qwen3-TTS-0.6B：${if (statuses[1].status == EngineStatus.Status.READY) "✓" else "✗"} ${statuses[1].detail}"
         b.tvCompatQwen.setTextColor(
             ContextCompat.getColor(ctx, if (statuses[1].status == EngineStatus.Status.READY) R.color.good else R.color.warn)
@@ -309,7 +309,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
         val issues = AudioAnalyzer.checkPromptText(text, dur)
         when {
             text.isBlank() -> {
-                b.tvTextTip.text = "ZipVoice 必须填写与这段音频逐字对应的原文；Qwen3 可留空（只取音色特征），填写后克隆更贴近原声。"
+                b.tvTextTip.text = "VoxCPM 必须填写与这段音频逐字对应的原文；Qwen3 可留空（仅提取音色特征），填写后会结合原文克隆。"
                 b.tvTextTip.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary))
             }
             issues.isNotEmpty() -> {
@@ -457,7 +457,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
 
         setFragmentResult(SheetKeys.REQ_VOICE_EDIT_DONE, Bundle())
         if (prompt.isBlank()) {
-            Ui.toast(view, "已保存「$name」；高质量档可直接用，极速档需补原文")
+            Ui.toast(view, "已保存「$name」；Qwen3 可直接用，VoxCPM 需补原文")
         } else {
             Ui.toast(view, "已保存「$name」")
         }
@@ -466,7 +466,7 @@ class VoiceEditSheet : BottomSheetDialogFragment() {
 
     private fun usableNow(hasAudio: Boolean, durationMs: Int, promptText: String): Boolean {
         val pm = graph.packManager
-        return VoiceCompat.isUsableForInstalled(pm.hasZipVoice(), pm.hasQwen(), hasAudio, durationMs, promptText)
+        return VoiceCompat.isUsableForInstalled(pm.hasVox(), pm.hasQwen(), hasAudio, durationMs, promptText)
     }
 
     private fun confirmDelete() {

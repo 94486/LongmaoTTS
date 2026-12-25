@@ -57,13 +57,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
@@ -86,35 +84,43 @@
                             android:textSize="11sp" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_edit_preview"
-                        style="@style/Longmao.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:minWidth="0dp"
-                        android:paddingLeft="10dp"
-                        android:paddingRight="10dp"
-                        android:text="试听" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="end|center_vertical"
+                        android:orientation="horizontal">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_edit_replace"
-                        style="@style/Longmao.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:minWidth="0dp"
-                        android:paddingLeft="8dp"
-                        android:paddingRight="8dp"
-                        android:text="换音频" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_edit_preview"
+                            style="@style/Longmao.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="试听" />
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btn_edit_record"
-                        style="@style/Longmao.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="40dp"
-                        android:minWidth="0dp"
-                        android:paddingLeft="8dp"
-                        android:paddingRight="4dp"
-                        android:text="重录" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_edit_replace"
+                            style="@style/Longmao.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="换音频" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_edit_record"
+                            style="@style/Longmao.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="48dp"
+                            android:minWidth="0dp"
+                            android:paddingStart="12dp"
+                            android:paddingEnd="12dp"
+                            android:text="重录" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
 
@@ -133,7 +139,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif-medium"
-                    android:text="干净清晰，可以直接使用"
+                    android:text="音量与清晰度正常"
                     android:textColor="@color/good"
                     android:textSize="13sp" />
 
@@ -143,7 +149,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="时长 4.2 秒，音量与稳定性都不错。"
+                    android:text="时长 4.2 秒，音量与稳定性正常。"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -172,7 +178,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:hint="参考原文">
+                android:hint="参考原文（VoxCPM 必填）">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_prompt_text"
@@ -326,12 +332,12 @@
                     android:textSize="13sp" />
 
                 <TextView
-                    android:id="@+id/tv_compat_zip"
+                    android:id="@+id/tv_compat_vox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="ZipVoice-Distill：检查中…"
+                    android:text="VoxCPM 1.5：检查中…"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 

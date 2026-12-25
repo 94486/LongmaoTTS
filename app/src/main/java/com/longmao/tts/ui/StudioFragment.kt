@@ -23,12 +23,15 @@ import com.longmao.tts.audio.StreamingPlayer
 import com.longmao.tts.core.AudioAnalyzer
 import com.longmao.tts.core.Fmt
 import com.longmao.tts.core.Plan
+import com.longmao.tts.core.PlaybackTuning
 import com.longmao.tts.core.WavIo
 import com.longmao.tts.databinding.FragmentStudioBinding
 import com.longmao.tts.tts.SynthAudioPacket
 import com.longmao.tts.tts.SynthException
+import com.longmao.tts.tts.VoxEngine
 import com.longmao.tts.tts.SynthOutput
 import com.longmao.tts.tts.SynthUpdate
+import com.longmao.tts.voice.EngineSelector
 import com.longmao.tts.voice.VoiceCompat
 import com.longmao.tts.voice.VoiceProfile
 import kotlinx.coroutines.CancellationException
@@ -59,7 +62,9 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     private var progressStartAt = 0L
     private var progressTitle = "准备合成"
     private var progressDetailBase = ""
-    private var selectedEngine = VoiceCompat.ENGINE_ZIPVOICE
+    private var selectedEngine = VoiceCompat.ENGINE_VOXCPM
+    /** 本次合成实际使用的引擎（可能与 selectedEngine 不同：VoxCPM 不可用时自动回退 Qwen3）。 */
+    private var activeRunEngine: String? = null
     private var updatingEngine = false
     private var errorAction = ErrorAction.NONE
 
@@ -110,7 +115,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         binding.planChip.text = Plan.displayName
-        binding.noPackHint.text = "离线包：${Plan.packFileName}\n一个 zip 同时包含极速档与高质量档，导入一次即可"
+        binding.noPackHint.text = "离线包：${Plan.packFileName}\n同时包含 VoxCPM 1.5（默认）与 Qwen3-TTS-0.6B，导入一次即可使用。"
 
         player.listener = this
         streamPlayer?.listener = this
@@ -131,24 +136,12 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         })
         binding.etText.setText(graph.prefs.lastText)
 
-        val savedSpeed = graph.prefs.speed.coerceIn(0.7f, 1.3f)
-        binding.sliderSpeed.value = savedSpeed
-        renderSpeed(savedSpeed)
-        binding.sliderSpeed.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                renderSpeed(value)
-                graph.prefs.speed = value
-            }
-        }
-
-        selectedEngine = graph.prefs.synthEngine.let {
-            if (it == VoiceCompat.ENGINE_QWEN3) VoiceCompat.ENGINE_QWEN3 else VoiceCompat.ENGINE_ZIPVOICE
-        }
+        selectedEngine = VoiceCompat.normalizeEngine(graph.prefs.synthEngine)
         binding.chipEngine.setOnCheckedStateChangeListener { _, ids ->
             if (updatingEngine) return@setOnCheckedStateChangeListener
             val next = when (ids.firstOrNull()) {
                 R.id.chip_engine_qwen -> VoiceCompat.ENGINE_QWEN3
-                R.id.chip_engine_zip -> VoiceCompat.ENGINE_ZIPVOICE
+                R.id.chip_engine_vox -> VoiceCompat.ENGINE_VOXCPM
                 else -> return@setOnCheckedStateChangeListener
             }
             if (next != selectedEngine) {
@@ -252,16 +245,13 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         if (!hidden) refresh()
     }
 
-    private fun renderSpeed(v: Float) {
-        val text = if (kotlin.math.abs(v * 10f - kotlin.math.round(v * 10f)) < 0.001f) "%.1f×".format(v) else "%.2f×".format(v)
-        _binding?.tvSpeed?.text = text
-    }
+    private fun isVoxReady(): Boolean = graph.packManager.hasVox() && VoxEngine.isRuntimeSupported()
 
     private fun refresh() {
         val b = _binding ?: return
-        val zipReady = graph.packManager.hasZipVoice()
+        val voxReady = isVoxReady()
         val qwenReady = graph.packManager.hasQwen()
-        val anyPack = zipReady || qwenReady
+        val anyPack = voxReady || qwenReady
         Ui.visible(b.cardNoPack, !anyPack)
         Ui.visible(b.contentStudio, anyPack)
         if (!anyPack) {
@@ -269,13 +259,13 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
             return
         }
         if (synthJob?.isActive != true && pendingOutput == null) {
-            // 当前引擎对应的模型不在时，自动切到可用的那个
+            // 当前引擎对应的模型不在时，自动切到可用的那个（默认主引擎 VoxCPM 优先）
             val pref = graph.prefs.synthEngine
             val corrected = when {
                 pref == VoiceCompat.ENGINE_QWEN3 && qwenReady -> VoiceCompat.ENGINE_QWEN3
-                pref != VoiceCompat.ENGINE_QWEN3 && zipReady -> VoiceCompat.ENGINE_ZIPVOICE
-                qwenReady -> VoiceCompat.ENGINE_QWEN3
-                else -> VoiceCompat.ENGINE_ZIPVOICE
+                pref == VoiceCompat.ENGINE_VOXCPM && voxReady -> VoiceCompat.ENGINE_VOXCPM
+                voxReady -> VoiceCompat.ENGINE_VOXCPM
+                else -> VoiceCompat.ENGINE_QWEN3
             }
             if (corrected != graph.prefs.synthEngine) graph.prefs.synthEngine = corrected
             selectedEngine = corrected
@@ -288,22 +278,22 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
     private fun applyEngineUi() {
         val b = _binding ?: return
         updatingEngine = true
-        b.chipEngineZip.isChecked = selectedEngine == VoiceCompat.ENGINE_ZIPVOICE
+        b.chipEngineVox.isChecked = selectedEngine == VoiceCompat.ENGINE_VOXCPM
         b.chipEngineQwen.isChecked = selectedEngine == VoiceCompat.ENGINE_QWEN3
         updatingEngine = false
         Ui.visible(b.rowEngine, true)
         val qwen = selectedEngine == VoiceCompat.ENGINE_QWEN3
-        Ui.visible(b.rowSpeed, !qwen)
-        val zipReady = graph.packManager.hasZipVoice()
+        val voxReady = isVoxReady()
         val qwenReady = graph.packManager.hasQwen()
-        // 离线包缺少某个引擎时（如旧版单档包或未导入），对应引擎按钮置灰
-        b.chipEngineZip.isEnabled = zipReady
+        // 离线包缺少某个引擎、或系统版本不满足（VoxCPM 需 Android 12+）时，对应引擎按钮置灰
+        b.chipEngineVox.isEnabled = voxReady
         b.chipEngineQwen.isEnabled = qwenReady
         b.tvEngineNote.text = when {
-            qwen && qwenReady -> "高质量档 · Qwen3-TTS-0.6B：更贴近原声，参考原文可选，自动识别语种；支持 seed 与采样参数；首次合成需加载约 1.3 GB 权重，不支持语速调节。"
-            !qwen && zipReady -> "极速档 · ZipVoice-Distill：CPU 推理，出声快，支持语速调节；需要参考原文。"
-            !qwen && !zipReady -> "当前离线包不含极速档，去「离线包」页导入完整离线包 ${Plan.packFileName}。"
-            else -> "当前离线包不含高质量档 Qwen3-TTS-0.6B，去「离线包」页导入新版完整离线包 ${Plan.packFileName}。"
+            !qwen && voxReady -> "VoxCPM 1.5 · 默认主引擎\n参考原文必填 · 仅支持中英文 · 44.1 kHz · 不支持语速调节"
+            qwen && qwenReady -> "Qwen3-TTS-0.6B · 兜底引擎\n参考原文可选 · 支持 10 种语言 · 不支持语速调节"
+            !qwen && !voxReady && graph.packManager.hasVox() -> "当前设备无法运行 VoxCPM 1.5（需要 Android 12 及以上、arm64-v8a），可改用 Qwen3。"
+            !qwen && !voxReady -> "当前离线包不含 VoxCPM 1.5，去「离线包」页导入新版完整离线包 ${Plan.packFileName}。"
+            else -> "当前离线包不含 Qwen3-TTS-0.6B，去「离线包」页导入新版完整离线包 ${Plan.packFileName}。"
         }
         updateQwenOptionsUi()
     }
@@ -316,8 +306,8 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         val opts = graph.prefs.qwenOptions
         b.btnQwenOptions.text = "高级参数：${opts.summaryLabel()}"
         val summary = graph.qwenEngine.accelerationSummary()
-        b.tvQwenAccel.text = if (graph.qwenEngine.isLoaded) "当前加速：$summary" else "当前加速：尚未加载"
-        b.tvQwenAccel.contentDescription = "当前 Qwen3 加速状态：$summary"
+        b.tvQwenAccel.text = if (graph.qwenEngine.isLoaded) "运行方式：$summary" else "运行方式：尚未加载"
+        b.tvQwenAccel.contentDescription = "当前 Qwen3 运行方式：$summary"
     }
 
     private fun currentVoice(): VoiceProfile? {
@@ -363,7 +353,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
         b.cardVoice.isEnabled = !running
         b.etText.isEnabled = !running
         b.btnQwenOptions.isEnabled = !running
-        b.chipEngineZip.isEnabled = !running
+        b.chipEngineVox.isEnabled = !running
         b.chipEngineQwen.isEnabled = !running
         if (running) {
             Ui.visible(b.cardError, false)
@@ -376,6 +366,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
             progressTicker = null
             b.btnCancel.text = "停止"
             Ui.visible(b.rowStream, false)
+            activeRunEngine = null
             // 恢复按离线包实际包含的引擎置灰（旧版单档包缺的引擎不能点）
             applyEngineUi()
         }
@@ -383,16 +374,17 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     private fun renderProgress(u: SynthUpdate) {
         val b = _binding ?: return
+        val runEng = activeRunEngine ?: selectedEngine
         progressTitle = when (u.stage) {
             "load" -> "加载模型"
             "prepare" -> "准备参考音频"
-            else -> if (selectedEngine == VoiceCompat.ENGINE_QWEN3) "Qwen3 高质量合成" else "正在合成"
+            else -> if (runEng == VoiceCompat.ENGINE_QWEN3) "Qwen3 合成中" else "VoxCPM 合成中"
         }
         progressDetailBase = u.detail
         b.tvProgressTitle.text = progressTitle
         b.tvProgressDetail.text = progressDetailBase
         // Qwen3 加载完成后尽早把加速状态显示出来
-        if (selectedEngine == VoiceCompat.ENGINE_QWEN3) updateQwenOptionsUi()
+        if (runEng == VoiceCompat.ENGINE_QWEN3) updateQwenOptionsUi()
     }
 
     private fun startProgressTicker() {
@@ -443,28 +435,59 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
             return
         }
         val eng = selectedEngine
-        if (eng == VoiceCompat.ENGINE_QWEN3 && !graph.packManager.hasQwen()) {
-            showError("当前离线包不含高质量档 Qwen3-TTS-0.6B。去「离线包」页导入完整离线包 ${Plan.packFileName}。", ErrorAction.OPEN_PACK, "去导入离线包")
-            return
-        }
-        if (eng == VoiceCompat.ENGINE_ZIPVOICE && !graph.packManager.hasZipVoice()) {
-            showError("当前离线包不含极速档 ZipVoice。去「离线包」页导入离线包 ${Plan.packFileName}。", ErrorAction.OPEN_PACK, "去导入离线包")
-            return
-        }
         val voice = currentVoice()
         if (voice == null) {
             Ui.toast(view, "先添加一个音色")
             (activity as? MainActivity)?.openVoicesTab()
             return
         }
+        // 默认主引擎 VoxCPM 不可用于本次请求（缺原文 / 非中英文 / 缺包）时自动回退 Qwen3
+        val choice = EngineSelector.resolve(
+            preferred = eng,
+            voxReady = isVoxReady(),
+            qwenReady = graph.packManager.hasQwen(),
+            voice = voice,
+            text = text
+        )
+        val runEng = choice.engineId
+        if (runEng == VoiceCompat.ENGINE_QWEN3 && !graph.packManager.hasQwen()) {
+            showError("当前离线包不含 Qwen3-TTS-0.6B。去「离线包」页导入完整离线包 ${Plan.packFileName}。", ErrorAction.OPEN_PACK, "去导入离线包")
+            return
+        }
+        if (runEng == VoiceCompat.ENGINE_VOXCPM && !graph.packManager.hasVox()) {
+            showError("当前离线包不含 VoxCPM 1.5。去「离线包」页导入新版完整离线包 ${Plan.packFileName}。", ErrorAction.OPEN_PACK, "去导入离线包")
+            return
+        }
+        if (choice.fellBack) {
+            val why = choice.fallbackReason.orEmpty()
+            main.post {
+                if (isAdded && _binding != null) {
+                    Snackbar.make(binding.root, "$why，本次改用 Qwen3-TTS 合成。", Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
         Ui.hideKeyboard(b.etText)
-        val speed = b.sliderSpeed.value
+        val speed = 1.0f
         stopStreamSession()
-        streamPlayer?.start(StreamingPlayer.SAMPLE_RATE)
+        activeRunEngine = runEng
+        // VoxCPM 原生分片约 0.6 秒，先攒 1.2 秒（2 片）再出声；Qwen3 首帧约 80ms 到达，先攒 1.5 秒避免开头几个词卡顿
+        val vox = runEng == VoiceCompat.ENGINE_VOXCPM
+        val prebufferMs = if (vox) {
+            PlaybackTuning.VOX_STUDIO_PREBUFFER_MS
+        } else {
+            PlaybackTuning.QWEN_STUDIO_PREBUFFER_MS
+        }
+        val bufferMs = if (vox) {
+            PlaybackTuning.VOX_STREAM_BUFFER_MS
+        } else {
+            PlaybackTuning.QWEN_STREAM_BUFFER_MS
+        }
+        val outRate = if (vox) VoxEngine.SAMPLE_RATE else StreamingPlayer.SAMPLE_RATE
+        streamPlayer?.start(outRate, prebufferMs, bufferMs)
         acceptStreamPackets = true
         progressStartAt = System.currentTimeMillis()
         progressTitle = "准备合成"
-        progressDetailBase = if (eng == VoiceCompat.ENGINE_QWEN3) "正在准备 Qwen3…" else "正在准备…"
+        progressDetailBase = if (vox) "正在准备 VoxCPM…" else "正在准备 Qwen3…"
         b.tvProgressTitle.text = progressTitle
         b.tvProgressDetail.text = progressDetailBase
         setSynthRunning(true)
@@ -476,7 +499,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
                     text = text,
                     voice = voice,
                     speed = speed,
-                    engineId = eng,
+                    engineId = runEng,
                     onUpdate = { u ->
                         main.post {
                             if (isAdded && _binding != null && synthJob?.isActive == true) renderProgress(u)
@@ -513,7 +536,7 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
                 stopStreamSession()
                 setSynthRunning(false)
                 when {
-                    e.needQwenPack || e.needZipPack -> showError(
+                    e.needQwenPack || e.needVoxPack -> showError(
                         e.message ?: "当前离线包不完整",
                         ErrorAction.OPEN_PACK,
                         "去导入离线包"
@@ -766,6 +789,6 @@ class StudioFragment : Fragment(), AudioPlayer.Listener, StreamingPlayer.Listene
 
     companion object {
         const val REQ_VOICE_PICK = SheetKeys.REQ_VOICE_PICK
-        private const val SAMPLE_TEXT = "傍晚的风从窗边吹进来，屋里一下子安静了。你好，我是你的离线声音助手，很高兴在这里和你聊天。"
+        private const val SAMPLE_TEXT = "傍晚的风从窗边吹进来，屋里一下子安静了。远处的灯一盏一盏亮起来，街上的人慢慢往家走。"
     }
 }

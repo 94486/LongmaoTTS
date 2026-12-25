@@ -88,16 +88,16 @@ object AudioAnalyzer {
             )
         }
         val hints = ArrayList<String>()
-        if (stats.durationMs < RECOMMEND_MIN_MS) hints.add("时长 %.1f 秒偏短，3–10 秒的语气会更稳定。".format(sec))
+        if (stats.durationMs < RECOMMEND_MIN_MS) hints.add("时长 %.1f 秒偏短，建议 3–10 秒。".format(sec))
         if (stats.durationMs > WARN_MAX_MS) hints.add("超过 15 秒，合成时只会使用前 15 秒；建议裁剪到 3–10 秒。".format())
         if (stats.rmsDbfs < -32f) hints.add("整体音量偏小（%.0f dB），可靠近麦克风或调大音量。".format(stats.rmsDbfs))
         if (stats.rmsDbfs > -9f) hints.add("音量偏大，注意不要贴近麦克风喊话。")
         if (stats.clippingPct > 0.5f) hints.add("检测到破音/削波（%.1f%%），建议降低录音音量。".format(stats.clippingPct))
-        if (stats.silencePct > 45f) hints.add("静音或停顿占 %.0f%%，建议用一段连续、自然的朗读。".format(stats.silencePct))
+        if (stats.silencePct > 45f) hints.add("静音或停顿占 %.0f%%，建议用一段连续的朗读。".format(stats.silencePct))
         return if (hints.isEmpty()) {
-            VoiceQuality(QualityLevel.GOOD, "干净清晰，可以直接使用", listOf("时长 %.1f 秒，音量与稳定性都不错。".format(sec)))
+            VoiceQuality(QualityLevel.GOOD, "音量与清晰度正常", listOf("时长 %.1f 秒，音量与稳定性正常。".format(sec)))
         } else {
-            VoiceQuality(QualityLevel.WARN, "可以用，但还能更好", hints)
+            VoiceQuality(QualityLevel.WARN, "可以录音，但建议调整", hints)
         }
     }
 

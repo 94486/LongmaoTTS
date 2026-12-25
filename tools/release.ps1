@@ -6,9 +6,11 @@
 .DESCRIPTION
   版本号从 app\build.gradle 的 appVersionName / appVersionCode 读取。
   产物输出到 dist\：
-    longmao-tts-snapdragon-<version>-debug.apk
-    longmao-tts-snapdragon-pack-v5.zip  （骁龙统一包：ZipVoice + Qwen3）
+    longmao-tts-snapdragon-<version>-debug.apk  （A 设备服务端：离线克隆 TTS + 局域网共享服务）
+    longmao-tts-client-<version>-debug.apk      （B 设备客户端：局域网朗读/阅读 + 系统 TTS）
+    longmao-tts-snapdragon-pack-v8.zip  （骁龙统一包：VoxCPM 1.5 + Qwen3-TTS-0.6B，默认主引擎 VoxCPM 1.5）
     SHA256SUMS.txt
+  旧版 pack-v6 / pack-v7（含已下线的 CosyVoice3）不在新 App 支持范围，仅保留历史文件不删除。
 
 .EXAMPLE
   pwsh tools\release.ps1
@@ -47,6 +49,7 @@ if (-not $SkipTests) {
     $tasks += ":app:testSnapdragonDebugUnitTest"
 }
 $tasks += ":app:assembleSnapdragonDebug"
+$tasks += ":app:assembleClientDebug"
 
 Write-Host "== Gradle：$($tasks -join ' ')"
 & (Join-Path $root "gradlew.bat") --no-daemon @tasks --console=plain
@@ -64,7 +67,11 @@ if (-not $SkipPacks) {
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 # 清理旧版本 APK 与不在白名单内的旧离线包
 Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*-debug.apk" | Remove-Item -Force
-$keepPacks = @("longmao-tts-snapdragon-pack-v5.zip")
+$keepPacks = @(
+    "longmao-tts-snapdragon-pack-v6.zip",
+    "longmao-tts-snapdragon-pack-v7.zip",
+    "longmao-tts-snapdragon-pack-v8.zip"
+)
 Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*.zip" | Where-Object { $_.Name -notin $keepPacks } | Remove-Item -Force
 
 $src = Join-Path $root "app\build\outputs\apk\snapdragon\debug\app-snapdragon-debug.apk"
@@ -73,10 +80,17 @@ $dst = Join-Path $dist "longmao-tts-snapdragon-$version-debug.apk"
 Copy-Item -LiteralPath $src -Destination $dst -Force
 Write-Host "APK：$(Split-Path -Leaf $dst)  $([math]::Round((Get-Item -LiteralPath $dst).Length / 1MB, 2)) MB"
 
-# 汇总 SHA256SUMS.txt：APK + dist 下所有离线包 zip
+$clientSrc = Join-Path $root "app\build\outputs\apk\client\debug\app-client-debug.apk"
+if (-not (Test-Path -LiteralPath $clientSrc -PathType Leaf)) { throw "缺少客户端 APK：$clientSrc" }
+$clientDst = Join-Path $dist "longmao-tts-client-$version-debug.apk"
+Copy-Item -LiteralPath $clientSrc -Destination $clientDst -Force
+Write-Host "APK：$(Split-Path -Leaf $clientDst)  $([math]::Round((Get-Item -LiteralPath $clientDst).Length / 1MB, 2)) MB"
+
+# 汇总 SHA256SUMS.txt：服务端 APK + 客户端 APK + 离线包 zip
 $files = [System.Collections.Generic.List[string]]::new()
 $files.Add("longmao-tts-snapdragon-$version-debug.apk")
-Get-ChildItem -LiteralPath $dist -Filter "longmao-tts-*.zip" | ForEach-Object { $files.Add($_.Name) }
+$files.Add("longmao-tts-client-$version-debug.apk")
+$files.Add("longmao-tts-snapdragon-pack-v8.zip")
 $lines = foreach ($f in ($files | Sort-Object)) {
     $h = (Get-FileHash -LiteralPath (Join-Path $dist $f) -Algorithm SHA256).Hash.ToLowerInvariant()
     "$h  $f"

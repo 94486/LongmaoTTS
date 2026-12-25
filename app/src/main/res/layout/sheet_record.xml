@@ -68,10 +68,10 @@
                         android:id="@+id/btn_rec_script"
                         style="@style/Longmao.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="34dp"
+                        android:layout_height="44dp"
                         android:minWidth="0dp"
-                        android:paddingLeft="10dp"
-                        android:paddingRight="10dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
                         android:text="换一句"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -99,7 +99,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
-                    android:text="可以直接修改文字；录音时会锁定，保存后自动填入参考原文。"
+                    android:text="录音前可修改文字；开始录音后会锁定，保存时自动写入该音色的参考原文。"
                     android:textColor="@color/text_tertiary"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -128,7 +128,7 @@
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:lineSpacingExtra="3dp"
-                android:text="点「开始录音」，照着上面的文字自然朗读 3–10 秒。"
+                android:text="点「开始录音」，照着上面的文字朗读 3–10 秒。"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -181,7 +181,7 @@
         android:id="@+id/btn_rec_preview"
         style="@style/Longmao.TextButton"
         android:layout_width="wrap_content"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
         android:layout_gravity="center_horizontal"
         android:text="试听录音"
         android:visibility="gone" />

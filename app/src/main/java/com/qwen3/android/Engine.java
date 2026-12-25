@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Derived from VoiceBox Android/model/qwen3/src/main/java/com/qwen3/android/Engine.java
+// Upstream: https://github.com/Renakoni/Voicebox/blob/c4da9da3ec88ee240c51904fa64f35341529ea92/Android/model/qwen3/src/main/java/com/qwen3/android/Engine.java
 package com.qwen3.android;
 
 /**

@@ -54,7 +54,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
     private var allVoices: List<VoiceProfile> = emptyList()
     private var audioPresence: Map<String, Boolean> = emptyMap()
     private var totalBytesCache = 0L
-    private var cachedZipInstalled = false
+    private var cachedVoxInstalled = false
     private var cachedQwenInstalled = false
     private var decodeJob: Job? = null
     private var refreshJob: Job? = null
@@ -65,7 +65,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
     private data class Snapshot(
         val voices: List<VoiceProfile>,
         val presence: Map<String, Boolean>,
-        val zipInstalled: Boolean,
+        val voxInstalled: Boolean,
         val qwenInstalled: Boolean,
         val totalBytes: Long,
         val items: List<VoiceProfile>,
@@ -169,7 +169,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
 
     private fun usableNow(hasAudio: Boolean, durationMs: Int, promptText: String): Boolean {
         val pm = graph.packManager
-        return VoiceCompat.isUsableForInstalled(pm.hasZipVoice(), pm.hasQwen(), hasAudio, durationMs, promptText)
+        return VoiceCompat.isUsableForInstalled(pm.hasVox(), pm.hasQwen(), hasAudio, durationMs, promptText)
     }
 
     private fun rebind() {
@@ -177,7 +177,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
     }
 
     private fun currentItems(): List<VoiceProfile> {
-        val zip = cachedZipInstalled
+        val vox = cachedVoxInstalled
         val qwen = cachedQwenInstalled
         val presence = audioPresence
         return VoiceLibrary.organize(
@@ -186,7 +186,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
             filter = filter,
             activeId = graph.prefs.activeVoiceId,
             hasAudio = { presence[it.id] == true },
-            usable = { VoiceCompat.isUsableForInstalled(zip, qwen, presence[it.id] == true, it.durationMs, it.promptText) }
+            usable = { VoiceCompat.isUsableForInstalled(vox, qwen, presence[it.id] == true, it.durationMs, it.promptText) }
         )
     }
 
@@ -204,7 +204,7 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
                 val voices = store.list()
                 val presence = HashMap<String, Boolean>(voices.size)
                 for (v in voices) presence[v.id] = store.hasAudio(v)
-                val zip = graphRef.packManager.hasZipVoice()
+                val vox = graphRef.packManager.hasVox()
                 val qwen = graphRef.packManager.hasQwen()
                 val items = VoiceLibrary.organize(
                     voices = voices,
@@ -212,17 +212,17 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
                     filter = filterNow,
                     activeId = activeNow,
                     hasAudio = { presence[it.id] == true },
-                    usable = { VoiceCompat.isUsableForInstalled(zip, qwen, presence[it.id] == true, it.durationMs, it.promptText) }
+                    usable = { VoiceCompat.isUsableForInstalled(vox, qwen, presence[it.id] == true, it.durationMs, it.promptText) }
                 )
                 val usableCount = voices.count {
-                    presence[it.id] == true && VoiceCompat.isUsableForInstalled(zip, qwen, true, it.durationMs, it.promptText)
+                    presence[it.id] == true && VoiceCompat.isUsableForInstalled(vox, qwen, true, it.durationMs, it.promptText)
                 }
-                Snapshot(voices, presence, zip, qwen, store.totalBytes(), items, usableCount)
+                Snapshot(voices, presence, vox, qwen, store.totalBytes(), items, usableCount)
             }
             if (!isAdded || _binding == null) return@launch
             allVoices = snapshot.voices
             audioPresence = snapshot.presence
-            cachedZipInstalled = snapshot.zipInstalled
+            cachedVoxInstalled = snapshot.voxInstalled
             cachedQwenInstalled = snapshot.qwenInstalled
             totalBytesCache = snapshot.totalBytes
             render(snapshot.items, snapshot.usableCount, queryNow, filterNow)
@@ -495,12 +495,12 @@ class VoicesFragment : Fragment(), VoiceAdapter.Callbacks {
                         store.delete(voice.id)
                         if (wasActive) {
                             val pm = graphRef.packManager
-                            val zip = pm.hasZipVoice()
+                            val vox = pm.hasVox()
                             val qwen = pm.hasQwen()
                             val next = VoiceLibrary.sortForDisplay(store.list(), null)
                                 .firstOrNull {
                                     store.hasAudio(it) &&
-                                        VoiceCompat.isUsableForInstalled(zip, qwen, true, it.durationMs, it.promptText)
+                                        VoiceCompat.isUsableForInstalled(vox, qwen, true, it.durationMs, it.promptText)
                                 }
                             graphRef.prefs.activeVoiceId = next?.id
                         }

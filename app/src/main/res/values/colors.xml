@@ -30,6 +30,14 @@
     <color name="header_grad_start">#D8EFE3</color>
     <color name="header_grad_end">#F5F7F3</color>
 
+    <!-- 阅读页纸张与高亮配色 -->
+    <color name="reader_paper">#FBF7EF</color>
+    <color name="reader_paper_outline">#E6DCC9</color>
+    <color name="reader_ink">#2B2620</color>
+    <color name="reader_muted">#7C7160</color>
+    <color name="reader_highlight">#E8F2EC</color>
+    <color name="reader_highlight_stroke">#B8DCCB</color>
+
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
     <color name="ic_launcher_background">#1F6B58</color>

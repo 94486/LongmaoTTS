@@ -10,6 +10,74 @@ import org.junit.Test
 class TextChunkerTest {
 
     @Test
+    fun packedChunkerBalancesAcrossSentencesForCosyVoice() {
+        val text = "清晨的阳光照进窗户，屋里亮了起来。傍晚的时候我们沿着湖边慢慢散步，看见天边的云被晚霞染成了橘红色，远处的山也慢慢暗了下来，湖面上泛起层层波纹，大家都在开心地拍照。夜里我们回到家里，还在回味今天的风景。"
+        val chunks = TextChunker.splitPackedDetailed(text, 64)
+        assertEquals(listOf(61, 39), chunks.map { it.text.length })
+        assertEquals(text, chunks.joinToString("") { it.text })
+    }
+
+    @Test
+    fun packedChunkerKeepsParagraphsSeparate() {
+        val chunks = TextChunker.splitPackedDetailed("第一段。\n第二段。", 64)
+        assertEquals(listOf("第一段。", "第二段。"), chunks.map { it.text })
+        assertEquals(SpeechBoundary.PARAGRAPH, chunks[1].boundaryBefore)
+    }
+
+    @Test
+    fun qwenChunkerMergesTinyParagraphsAcrossLines() {
+        val text = "第一段。\n第二段。\n第三段。"
+        val chunks = TextChunker.splitQwenDetailed(text, 96)
+        assertEquals(listOf("第一段。第二段。第三段。"), chunks.map { it.text })
+        assertEquals(SpeechBoundary.NONE, chunks.first().boundaryBefore)
+    }
+
+    @Test
+    fun qwenChunkerBalances105CharsIntoTwoEvenBlocks() {
+        val text = "春风吹过田野，带来花草的清香。".repeat(7) // 105 字
+        val chunks = TextChunker.splitQwenDetailed(text, 96)
+        assertEquals(2, chunks.size)
+        val lens = chunks.map { it.text.length }
+        assertTrue("lens=$lens", lens.all { it in 40..70 })
+        assertTrue("lens=$lens", lens.max() - lens.min() <= 24)
+        assertEquals(text, chunks.joinToString("") { it.text })
+    }
+
+    @Test
+    fun qwenChunkerBalances270CharsIntoThreeBlocksBelowLimit() {
+        val text = "春风吹过田野，带来花草的清香。".repeat(18) // 270 字
+        val chunks = TextChunker.splitQwenDetailed(text, 96)
+        assertEquals(3, chunks.size)
+        val lens = chunks.map { it.text.length }
+        assertTrue("lens=$lens", lens.all { it in 80..96 })
+        assertTrue("lens=$lens", lens.max() - lens.min() <= 16)
+        assertEquals(text, chunks.joinToString("") { it.text })
+    }
+
+    @Test
+    fun qwenChunkerAvoids96Plus4TinyTailOn100Chars() {
+        val text = "山".repeat(96) + "水。"
+        val chunks = TextChunker.splitQwenDetailed(text, 96)
+        assertEquals(2, chunks.size)
+        assertTrue("lens=${chunks.map { it.text.length }}", chunks.all { it.text.length in 40..60 })
+        assertEquals(text, chunks.joinToString("") { it.text })
+    }
+
+    @Test
+    fun qwenChunkerInsertsPauseBetweenUnpunctuatedShortParagraphs() {
+        val pieces = TextChunker.splitQwenPieces("你好", 0) + TextChunker.splitQwenPieces("再见", 1)
+        val packed = TextChunker.packQwenPieces(pieces, 96)
+        assertEquals(listOf("你好，再见"), packed.map { it.text })
+        assertEquals(2, packed.first().pieces.size)
+        assertEquals("你好", packed.first().text.substring(
+            packed.first().pieces[0].textStart, packed.first().pieces[0].textEnd
+        ))
+        assertEquals("再见", packed.first().text.substring(
+            packed.first().pieces[1].textStart, packed.first().pieces[1].textEnd
+        ))
+    }
+
+    @Test
     fun blankTextGivesNoChunks() {
         assertTrue(TextChunker.split("   \n\t ").isEmpty())
     }

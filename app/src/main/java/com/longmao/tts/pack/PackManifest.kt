@@ -8,9 +8,8 @@ class PackException(message: String) : Exception(message)
 data class PackFile(val path: String, val size: Long, val sha256: String)
 
 /**
- * 离线包清单。
- * 新包统一为 packType="full"：一个 zip 同时含极速档（ZipVoice）与高质量档（Qwen3-TTS-0.6B），一次导入即可切换两个引擎。
- * 兼容解析旧的 packType="zipvoice" / "qwen3" 单档清单（缺省按 zipvoice）。
+ * 离线包清单（format 1，packType="full"）。
+ * 一个 zip 同时含 VoxCPM 1.5 与 Qwen3-TTS-0.6B 两个引擎，导入一次即可在合成页切换。
  */
 data class PackManifest(
     val format: Int,
@@ -28,9 +27,9 @@ data class PackManifest(
     val files: List<PackFile>
 ) {
     val totalBytes: Long get() = files.sumOf { it.size }
-    val hasZipVoice: Boolean get() = engines.contains(PackManifestParser.ENGINE_ZIPVOICE)
+    val hasVox: Boolean get() = engines.contains(PackManifestParser.ENGINE_VOXCPM)
     val hasQwen: Boolean get() = engines.contains(PackManifestParser.ENGINE_QWEN3)
-    val isFull: Boolean get() = hasZipVoice && hasQwen
+    val isFull: Boolean get() = hasVox && hasQwen
 
     fun toJson(): String {
         val arr = JSONArray()
@@ -60,41 +59,50 @@ object PackManifestParser {
     const val PACK_ID = "longmao-tts-offline"
 
     const val PACK_TYPE_FULL = "full"
-    const val PACK_TYPE_ZIPVOICE = "zipvoice"
-    const val PACK_TYPE_QWEN3 = "qwen3"
 
-    const val ENGINE_ZIPVOICE = "zipvoice"
+    const val ENGINE_VOXCPM = "voxcpm"
     const val ENGINE_QWEN3 = "qwen3"
 
-    const val ZIPVOICE_DIR = "models/zipvoice"
+    const val VOXCPM_DIR = "models/voxcpm"
+    const val VOXCPM_RUNTIME_DIR = "runtime/voxcpm"
     const val QWEN3_DIR = "models/qwen3"
     const val MAX_FILES = 4000
 
-    /** 旧版单档极速包上限。 */
-    const val MAX_TOTAL_BYTES = 1536L * 1024 * 1024
-    const val MAX_ZIP_BYTES = 1200L * 1024 * 1024
-
-    /** 统一包解压约 1.41 GB、zip 约 1.28 GB，上限 2 GB。 */
-    const val MAX_TOTAL_BYTES_FULL = 2048L * 1024 * 1024
-    const val MAX_ZIP_BYTES_FULL = 2048L * 1024 * 1024
-
-    /** 旧版单档高质量包上限。 */
-    const val MAX_TOTAL_BYTES_QWEN3 = 2048L * 1024 * 1024
-    const val MAX_ZIP_BYTES_QWEN3 = 2048L * 1024 * 1024
+    /** 统一包（VoxCPM 1.5 + Qwen3-TTS-0.6B）解压约 2.6 GB、zip 约 2.2 GB，上限 6 GB。 */
+    const val MAX_TOTAL_BYTES_FULL = 6144L * 1024 * 1024
+    const val MAX_ZIP_BYTES_FULL = 6144L * 1024 * 1024
 
     val PLANS = setOf("snapdragon")
-    val PACK_TYPES = setOf(PACK_TYPE_FULL, PACK_TYPE_ZIPVOICE, PACK_TYPE_QWEN3)
+    val PACK_TYPES = setOf(PACK_TYPE_FULL)
 
-    val REQUIRED_FILES = listOf(
-        "$ZIPVOICE_DIR/encoder.int8.onnx",
-        "$ZIPVOICE_DIR/decoder.int8.onnx",
-        "$ZIPVOICE_DIR/vocos_24khz.onnx",
-        "$ZIPVOICE_DIR/tokens.txt",
-        "$ZIPVOICE_DIR/lexicon.txt",
-        "$ZIPVOICE_DIR/espeak-ng-data/phontab",
-        "$ZIPVOICE_DIR/espeak-ng-data/phonindex",
-        "$ZIPVOICE_DIR/espeak-ng-data/phondata"
-    )
+    const val VOX_OFFICIAL_GGUF = "official/q8-vae-f16.gguf"
+    const val VOX_BASIC_KERNEL = "basic/audio.cl"
+    const val VOX_HTP_GRAPH = "htp/velocity.onnx"
+    const val VOX_RUNTIME_LIB = "libvoicebox_voxcpm15.so"
+
+    /** VoxCPM 1.5 模型与运行时必需文件（布局与 VoiceBag voxcpm15-runtime-v8 / models-v1 一致）。 */
+    val REQUIRED_VOX_FILES: List<String> = buildList {
+        add("$VOXCPM_DIR/$VOX_OFFICIAL_GGUF")
+        add("$VOXCPM_DIR/official/prompt.f32")
+        add("$VOXCPM_DIR/official/prompt_text.txt")
+        add("$VOXCPM_DIR/basic/decoder.bin")
+        add("$VOXCPM_DIR/$VOX_BASIC_KERNEL")
+        add("$VOXCPM_DIR/$VOX_HTP_GRAPH")
+        add("$VOXCPM_DIR/htp/time.f32")
+        add("$VOXCPM_DIR/htp/dt.f32")
+        add("$VOXCPM_RUNTIME_DIR/libvox_cpu_features.so")
+        add("$VOXCPM_RUNTIME_DIR/$VOX_RUNTIME_LIB")
+        add("$VOXCPM_RUNTIME_DIR/int8mm/$VOX_RUNTIME_LIB")
+        add("$VOXCPM_RUNTIME_DIR/provider-probe.onnx")
+        // 10 步不放步长表：原生直接读取 models/voxcpm/htp/time.f32 与 dt.f32（已验证的 HTP 图）
+        for (step in 4..30) if (step != 10) add("$VOXCPM_RUNTIME_DIR/assets/steps/$step.f32")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libonnxruntime-qnn.so")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libQnnHtp.so")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libQnnHtpPrepare.so")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libQnnSystem.so")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libQnnHtpV75Stub.so")
+        add("$VOXCPM_RUNTIME_DIR/qnn/libQnnHtpV75Skel.so")
+    }
 
     const val QWEN_TALKER_NAME = "qwen-talker-0.6b-base-Q4_K_M.gguf"
     const val QWEN_CODEC_NAME = "qwen-tokenizer-12hz-F32.gguf"
@@ -110,23 +118,12 @@ object PackManifestParser {
     /** 骁龙方案的 Qwen3 运行时必须带 Vulkan/HTP 加速版库（缺失则只能走 CPU 回退，但仍可跑）。 */
     const val QWEN_SNAPDRAGON_ACCEL = "runtime/accelerated/libqwen3_jni.so"
 
-    fun maxTotalBytes(packType: String): Long = when (packType) {
-        PACK_TYPE_FULL -> MAX_TOTAL_BYTES_FULL
-        PACK_TYPE_QWEN3 -> MAX_TOTAL_BYTES_QWEN3
-        else -> MAX_TOTAL_BYTES
-    }
+    /** 当前版本统一包的全部必需文件。 */
+    val REQUIRED_FILES: List<String> = REQUIRED_VOX_FILES + REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL
 
-    fun maxZipBytes(packType: String): Long = when (packType) {
-        PACK_TYPE_FULL -> MAX_ZIP_BYTES_FULL
-        PACK_TYPE_QWEN3 -> MAX_ZIP_BYTES_QWEN3
-        else -> MAX_ZIP_BYTES
-    }
+    fun maxTotalBytes(): Long = MAX_TOTAL_BYTES_FULL
 
-    fun requiredFiles(packType: String): List<String> = when (packType) {
-        PACK_TYPE_FULL -> REQUIRED_FILES + REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL
-        PACK_TYPE_QWEN3 -> REQUIRED_QWEN_FILES + QWEN_SNAPDRAGON_ACCEL
-        else -> REQUIRED_FILES
-    }
+    fun maxZipBytes(): Long = MAX_ZIP_BYTES_FULL
 
     private val SHA_RE = Regex("^[0-9a-f]{64}$")
 
@@ -148,8 +145,10 @@ object PackManifestParser {
         if (format != FORMAT) throw PackException("离线包格式版本不受支持（format=$format，当前仅支持 $FORMAT）")
         val packId = o.optString("packId")
         if (packId != PACK_ID) throw PackException("这不是龙猫TTS的离线包（packId=$packId）")
-        val packType = o.optString("packType", PACK_TYPE_ZIPVOICE)
-        if (packType !in PACK_TYPES) throw PackException("离线包类型无效（packType=$packType）")
+        val packType = o.optString("packType")
+        if (packType !in PACK_TYPES) {
+            throw PackException("旧版离线包已不再支持（v1.1 起移除 CosyVoice3，改为 VoxCPM 1.5 + Qwen3 双引擎），请导入新版离线包。")
+        }
         val plan = o.optString("plan")
         if (plan !in PLANS) throw PackException("离线包方案标识无效（仅支持骁龙方案，plan=$plan）")
         val version = o.optInt("version", -1)
@@ -157,18 +156,10 @@ object PackManifestParser {
         val enginesArr = o.optJSONArray("engines") ?: throw PackException("离线包清单缺少 engines")
         val engines = ArrayList<String>()
         for (i in 0 until enginesArr.length()) engines.add(enginesArr.optString(i))
-        when (packType) {
-            PACK_TYPE_FULL -> {
-                if (ENGINE_ZIPVOICE !in engines) throw PackException("离线包缺少极速合成引擎（zipvoice）")
-                if (ENGINE_QWEN3 !in engines) throw PackException("离线包缺少高质量合成引擎（qwen3）")
-            }
-            PACK_TYPE_ZIPVOICE -> {
-                if (ENGINE_ZIPVOICE !in engines) throw PackException("离线包缺少极速合成引擎（zipvoice）")
-            }
-            PACK_TYPE_QWEN3 -> {
-                if (ENGINE_QWEN3 !in engines) throw PackException("离线包缺少高质量合成引擎（qwen3）")
-            }
+        if (ENGINE_VOXCPM !in engines) {
+            throw PackException("离线包缺少 VoxCPM 合成引擎（voxcpm）；旧版 CosyVoice3 离线包已停用，请导入新版离线包。")
         }
+        if (ENGINE_QWEN3 !in engines) throw PackException("离线包缺少 Qwen3 合成引擎（qwen3）")
         val arr = o.optJSONArray("files") ?: throw PackException("离线包清单缺少 files 列表")
         if (arr.length() > MAX_FILES) throw PackException("离线包文件数量超出上限（${arr.length()}）")
         val files = ArrayList<PackFile>(arr.length())
@@ -187,8 +178,8 @@ object PackManifestParser {
         }
         if (files.isEmpty()) throw PackException("离线包清单没有列出任何文件")
         val total = files.sumOf { it.size }
-        if (total > maxTotalBytes(packType)) throw PackException("离线包解压后体积超出上限")
-        val missing = requiredFiles(packType).filter { req -> files.none { it.path == req } }
+        if (total > maxTotalBytes()) throw PackException("离线包解压后体积超出上限")
+        val missing = REQUIRED_FILES.filter { req -> files.none { it.path == req } }
         if (missing.isNotEmpty()) throw PackException("离线包不完整，缺少：${missing.first()}")
         return PackManifest(
             format = format,

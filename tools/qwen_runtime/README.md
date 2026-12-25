@@ -11,6 +11,7 @@
    脚本会校验修改前后的 SHA-256，任何不匹配立即中止。
 2. **ICL 参考音频编码缓存 + KV 安全收紧**：由 `qwen3_jni_cached.cpp` + `checkpoint_rows.cpp` 重编 `libqwen3_checkpoint.so`：
    - 带参考原文时调用 `qt_extract_voice_ref` 提取 `ref_spk_emb` / `ref_codes`，按 24 kHz PCM 的 FNV-1a 哈希缓存（最多 8 个音色，`open/close` 清空），后续块跳过 speaker encoder 与 codec encode；
+   - **ICL 开头渗音修复**：提取 `ref_codes` 前在参考音频尾部补齐 0.5 s 静音（对齐上游 `_load_ref_audio_with_silence`），避免参考音频最后一个音素渗入生成音频开头（0–60 ms 的“莫名发音”）；
    - **v9 修复**：`find_voice_ref` 原来用 `const auto & entry = *it` 引用 vector 元素，`erase(it)` 后引用悬垂，缓存对象的析构把 `ref_T` 清零并导致第二次合成报 `--ref-text requires --ref-wav or --ref-rvq`。现改为按值拷贝 `shared_ptr` 后再移动，缓存命中后 `ref_T=77` 保持有效，并可复用 runtime 的 codec ICL 状态快照（跳过首次约 5.4 s 的参考帧预热）。
    - 调用前按 `text bytes + transcript bytes + ref_T + 128 + 8` 估算提示上界，将 `max_new_tokens` 收紧到 2048 上下文内，避免 prefill/decode 越界；
    - 日志 tag `QwenNative` 输出 `voice ref cached` / `voice ref cache hit` 与 `KV=2048 ... clamp max_new_tokens`。
@@ -31,7 +32,7 @@ pwsh tools\qwen_runtime\prepare_runtime_v9.ps1
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `libqwen3_checkpoint.so` | `decae72388deebac33d39d59a1a49c86b066c58b77557b886b48d56cfce58769` |
+| `libqwen3_checkpoint.so` | `82c9d9f4383109aa0b3cbcbf3be060a3e11915a760d855b423a49d36882c84af` |
 | `cpu/libqwen3_jni.so` | `b5bec40abc73715a0d4488d1463abe4efcdfc4fd9efd170075c2fec19faccdf1` |
 | `accelerated/libqwen3_jni.so` | `6b702807c441947baac1e87462a042d7b2e691598945e4a909988dc49affa233` |
 | `accelerated/int8mm/libqwen3_jni.so` | `088319634e4546ca016fc281656ca19c5cb8b77d2ae1e096711d307519b1b345` |

@@ -3,8 +3,9 @@ package com.longmao.tts.tts
 import org.json.JSONObject
 
 /**
- * Qwen3-TTS 高级推理参数。默认值即官方推荐设置；seed=-1 表示随机种子。
- * 这些参数只影响 Qwen3 高质量档，不参与 ZipVoice 极速档。
+ * Qwen3-TTS 高级推理参数，默认值即官方推荐设置。
+ *
+ * seed = -1 表示每次随机。这些参数只作用于 Qwen3-TTS-0.6B，不影响 VoxCPM 1.5。
  */
 data class QwenOptions(
     val seed: Long = -1L,

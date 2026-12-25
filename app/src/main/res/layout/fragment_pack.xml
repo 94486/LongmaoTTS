@@ -39,7 +39,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="一个 zip 包含全部模型 · 导入一次即可离线使用"
+                android:text="模型导入 · 系统 TTS · 局域网共享"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp" />
 
@@ -211,7 +211,7 @@
                             android:id="@+id/btn_pack_import"
                             style="@style/Longmao.TonalButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_weight="1"
                             android:text="导入离线包 (.zip)" />
 
@@ -219,7 +219,7 @@
                             android:id="@+id/btn_pack_verify"
                             style="@style/Longmao.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:text="校验"
@@ -277,61 +277,16 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:text="运行设置"
+                        android:text="运行方式"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="极速档合成线程数"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chip_threads"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        app:chipSpacingHorizontal="6dp"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chip_t2"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="2 线程" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chip_t4"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="4 线程" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chip_t6"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="6 线程" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chip_t8"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="8 线程" />
-                    </com.google.android.material.chip.ChipGroup>
 
                     <TextView
                         android:id="@+id/tv_runtime_note"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:lineSpacingExtra="2dp"
+                        android:lineSpacingExtra="3dp"
                         android:textColor="@color/text_tertiary"
                         android:textSize="12sp" />
                 </LinearLayout>
@@ -393,7 +348,7 @@
                             android:id="@+id/btn_system_tts_settings"
                             style="@style/Longmao.TonalButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_weight="1"
                             android:text="系统 TTS 设置" />
 
@@ -401,7 +356,7 @@
                             android:id="@+id/btn_system_tts_test"
                             style="@style/Longmao.OutlinedButton"
                             android:layout_width="0dp"
-                            android:layout_height="44dp"
+                            android:layout_height="48dp"
                             android:layout_marginStart="8dp"
                             android:layout_weight="1"
                             android:text="测试系统朗读" />
@@ -409,8 +364,9 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 说明 -->
+            <!-- 局域网共享服务 -->
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_share"
                 style="@style/Longmao.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
@@ -421,26 +377,116 @@
                     android:orientation="vertical"
                     android:padding="18dp">
 
-                    <TextView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:fontFamily="sans-serif-medium"
-                        android:text="关于离线包"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp" />
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="sans-serif-medium"
+                                android:text="局域网 TTS 共享"
+                                android:textColor="@color/text_primary"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="让另一台设备通过局域网使用本机朗读能力"
+                                android:textColor="@color/text_tertiary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/tv_share_badge"
+                            style="@style/Longmao.Pill"
+                            android:layout_marginEnd="8dp"
+                            android:backgroundTint="@color/warn_bg"
+                            android:text="未开启"
+                            android:textColor="@color/warn" />
+
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switch_share_service"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tv_about_pack"
+                        android:id="@+id/tv_share_status"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text=""
+                        android:textColor="@color/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_share_address"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:lineSpacingExtra="4dp"
-                        android:textColor="@color/text_secondary"
+                        android:fontFamily="monospace"
+                        android:text=""
+                        android:textColor="@color/text_primary"
+                        android:textIsSelectable="true"
                         android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tv_share_code"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text=""
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_share_reset_code"
+                            style="@style/Longmao.TonalButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:text="重置配对码" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btn_share_disconnect"
+                            style="@style/Longmao.OutlinedButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:text="断开当前设备" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_share_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="连接方式：两台设备连接同一 Wi-Fi，或客户端加入服务端开启的热点（SoftAP）。在客户端填写上方地址、端口与配对码即可连接。\n使用规则：同一时间只服务一台设备，忙时直接拒绝；客户端沿用本页当前音色与引擎，不能自行切换。"
+                        android:textColor="@color/text_tertiary"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- 关于 -->
+            <!-- 关于与许可：只保留版本、引擎来源和一行许可/源码入口 -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Longmao.Card"
                 android:layout_width="match_parent"
@@ -456,7 +502,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
-                        android:text="关于"
+                        android:text="关于与许可"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp" />
 
@@ -465,6 +511,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
+                        android:autoLink="web"
                         android:lineSpacingExtra="4dp"
                         android:textColor="@color/text_secondary"
                         android:textSize="13sp" />
