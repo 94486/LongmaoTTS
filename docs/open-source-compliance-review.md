@@ -147,7 +147,7 @@ AGPL-3.0 第 1、4、6 条要求提供“对应源代码”（生成、安装、
 
 - [x] 根目录有 `LICENSE`（MITNC-1.0）且 README 写明项目许可和源码 URL
 - [x] 服务端 + 客户端 APK 内含 MITNC-1.0/AGPL/Apache/MIT 许可文本与第三方 NOTICE
-- [x] 服务端（离线包 → 关于与鸣谢）与客户端（连接 → 关于与鸣谢）展示软件信息、作者、开源地址、协议与全部第三方模块名称及许可协议
+- [x] 服务端（离线包 → 关于与鸣谢）与客户端（连接 → 关于与鸣谢）展示软件信息、作者、开源地址、协议与全部第三方模块名称及许可协议（双端真机核对通过）
 - [x] 当前发布版本源码已推送至公开仓库 `main`（v1.2.1 已提交推送）
 - [x] VoiceBag 运行时对应源码包（`voxcpm15-runtime-v8-sources.zip`、`qwen3-runtime-v7-sources.zip`）固定哈希并打入离线包 `sources/`；本地补丁与构建脚本在本仓库
 - [x] `checkpoint_rows.cpp`、`qwen3_jni_cached.cpp`、`Engine.java`、`VoxNative.kt`、`QwenDevices.java` 带 SPDX/来源说明

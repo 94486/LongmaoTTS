@@ -17,9 +17,21 @@
 | 检查项 | 结果 |
 | --- | --- |
 | 安装与版本 | 服务端 `com.longmao.tts`、客户端 `com.longmao.tts.client` 均覆盖安装成功，`versionName=1.2.1 / versionCode=24` |
-| 服务端关于页 | 待解锁后核对：「离线包」页底部「关于与鸣谢」入口与页面展示（软件名称、版本、作者、开源地址、MITNC-1.0 及全部开源鸣谢分组） |
-| 客户端关于页 | 待解锁后核对：「连接」页底部「关于与鸣谢」入口与页面展示；连接步骤 3 已改为「填写服务端地址与配对码」 |
-| 许可资产 | 两端 APK 均包含 `assets/licenses/MITNC-1.0.txt` 与更新后的 `THIRD_PARTY_NOTICES.md`；离线包 v8 包含 `licenses/Longmao-MITNC-1.0.txt`，`verify_pack.ps1` PASS |
+| 服务端关于页 | ✅ 通过：「离线包」页底部「关于与鸣谢」入口可点击；`AboutActivity` 展示龙猫TTS、版本 1.2.1 · 骁龙版、作者「略懂的大龙猫」、开源地址、MITNC-1.0（MIT + NO CLAUDE）及全部四组开源鸣谢；顶部/底部滚动无截断，返回可用 |
+| 客户端关于页 | ✅ 通过：「连接」页底部「关于与鸣谢」入口可点击；页面展示版本 1.2.1 · 客户端，其余内容与服务端一致；连接步骤 3 已显示「填写服务端地址与配对码」 |
+| 许可资产 | 两端 APK 均包含 `assets/licenses/MITNC-1.0.txt` 与更新后的 `THIRD_PARTY_NOTICES.md`（哈希与仓库一致）；离线包 v8 包含 `licenses/Longmao-MITNC-1.0.txt`，`verify_pack.ps1` PASS |
+
+### 0.0.1 VoxCPM RTF 回归（T4q，v1.2.1，2026-12-25）
+
+条件：骁龙平板（SM8650Q，Android 16），服务端 `1.2.1 / 24`，当前音色「林」，42 字示例文本，VoxCPM 1.5 走 `CPU + OpenCL + HTP`；合成前后清空 logcat，记录 `LongmaoPerf` / `VoxEngine` / `LongmaoAudio`。本轮未改代码。
+
+| 场景 | 关键实测 |
+| --- | --- |
+| 新进程首次合成（HTP 图缓存有效） | `serve route=htp load_seconds=2.204`，`opened 2934ms`；`elapsed=6095ms audioMs=10720 firstPcmMs=821 rtf=0.57`；播放 `underruns=0` |
+| 42 字热态连续 3 次 | 第 1 次 `firstPcm=440ms elapsed=5640ms audioMs=10720 rtf=0.53`；第 2 次 `420ms / 5681ms / rtf=0.53`；第 3 次 `426ms / 5498ms / rtf=0.51`；均 `underruns=0` |
+| 阅读页连续朗读（《潮汐邮局》第 4 章） | 3 块：59 字 `rtf=0.500 firstPcm=432ms audioMs=12960`；39 字 `rtf=0.497 firstPcm=369ms audioMs=10560`；66 字 `rtf=0.512 firstPcm=477ms audioMs=16960`；停止后 `stream released bufferMs=1000 underruns=0`，UI 段落高亮与进度正常 |
+| 系统 TTS 自检（VoxCPM） | 引擎热重开 `serve route=htp load_seconds=2.318`；26 字 `elapsed=6032ms firstPcm=724ms audioMs=5760 rtf=1.05`；日志 `system TTS self-test: 系统朗读完成，其它应用可通过系统 TTS 调用` |
+| 结论 | 42 字热态 RTF 0.51–0.53、首音 0.42–0.44 s；阅读长块 0.50–0.51、首音 0.37–0.48 s；连续朗读 0 欠载；短句系统 TTS 仍受固定开销影响为 1.05 |
 
 ### 0.1 双包主链路（T4k：双端读写、多章续读与系统默认 TTS 通过）
 
@@ -79,7 +91,7 @@
 | --- | --- |
 | APK 资产 | 两端 APK 均含 `assets/licenses/{AGPL-3.0,Apache-2.0,MIT-ONNXRuntime,MIT-ggml,MIT-qwentts}.txt` 与 `THIRD_PARTY_NOTICES.md`（哈希与仓库一致） |
 | 离线包内容 | 含 `licenses/Longmao-AGPL-3.0.txt`、`sources/README.txt`、两份运行时源码 zip（SHA-256 与 `fetch_compliance_sources.ps1` 锁定值一致）、更新后的 `NOTICE.txt`；manifest 75 文件逐项校验 PASS |
-| 真机状态 | T4o 双端 APK 已安装到骁龙平板（`versionCode=23 / 1.2.0`）；T4o 版面已在解锁后截图核对，v1.2.1 关于页截图核对待解锁后完成 |
+| 真机状态 | T4o 双端 APK 已安装到骁龙平板（`versionCode=23 / 1.2.0`）；T4o 版面与 v1.2.1 关于与鸣谢页均已解锁后截图核对 |
 | 待处理 | 无；Qualcomm QNN 授权已不作为发布阻断项（v1.2.1） |
 
 
